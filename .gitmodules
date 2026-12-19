@@ -1,0 +1,4 @@
+[submodule "open-ig"]
+	path = open-ig
+	url = https://github.com/ImAHungover/open-ig.git
+	branch = 4k-remaster

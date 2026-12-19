@@ -1,0 +1,719 @@
+{
+  "interval_seconds": 61,
+  "items": [
+    {
+      "src": "open-ig/images/generic/database/drib.png",
+      "rel": "database/drib.png",
+      "category": "database_portrait",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/ecalep.png",
+      "rel": "database/ecalep.png",
+      "category": "database_portrait",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/morgath.png",
+      "rel": "database/morgath.png",
+      "category": "database_portrait",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/pirates.png",
+      "rel": "database/pirates.png",
+      "category": "database_portrait",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/sullep.png",
+      "rel": "database/sullep.png",
+      "category": "database_portrait",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/difficulty_1.png",
+      "rel": "difficulty_1.png",
+      "category": "backdrop",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/difficulty_2.png",
+      "rel": "difficulty_2.png",
+      "category": "backdrop",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/campaign/main/main_campaign_image.png",
+      "rel": "campaign/main/main_campaign_image.png",
+      "category": "backdrop",
+      "aspect": "3:4",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/bar_brian.png",
+      "rel": "bar/bar_brian.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/bar_doctor.png",
+      "rel": "bar/bar_doctor.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/bar_phsychologist.png",
+      "rel": "bar/bar_phsychologist.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/brian_300.png",
+      "rel": "bar/brian_300.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/brian_301.png",
+      "rel": "bar/brian_301.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/brian_311.png",
+      "rel": "bar/brian_311.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/brian_312.png",
+      "rel": "bar/brian_312.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/brian_321.png",
+      "rel": "bar/brian_321.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/brian_323.png",
+      "rel": "bar/brian_323.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/brian_331.png",
+      "rel": "bar/brian_331.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_400.png",
+      "rel": "bar/doctor_400.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_401.png",
+      "rel": "bar/doctor_401.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_402.png",
+      "rel": "bar/doctor_402.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_411.png",
+      "rel": "bar/doctor_411.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_412.png",
+      "rel": "bar/doctor_412.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_421.png",
+      "rel": "bar/doctor_421.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_431.png",
+      "rel": "bar/doctor_431.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_441.png",
+      "rel": "bar/doctor_441.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/doctor_451.png",
+      "rel": "bar/doctor_451.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/kelly_000.png",
+      "rel": "bar/kelly_000.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/kelly_001.png",
+      "rel": "bar/kelly_001.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/kelly_011.png",
+      "rel": "bar/kelly_011.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/kelly_021.png",
+      "rel": "bar/kelly_021.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/kelly_022.png",
+      "rel": "bar/kelly_022.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/kelly_032.png",
+      "rel": "bar/kelly_032.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/kelly_041.png",
+      "rel": "bar/kelly_041.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/phsychologist_100.png",
+      "rel": "bar/phsychologist_100.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/phsychologist_101.png",
+      "rel": "bar/phsychologist_101.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/phsychologist_111.png",
+      "rel": "bar/phsychologist_111.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/phsychologist_112.png",
+      "rel": "bar/phsychologist_112.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/bar/phsychologist_121.png",
+      "rel": "bar/phsychologist_121.png",
+      "category": "bar",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_1.png",
+      "rel": "battlefinish/alien_1.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_2.png",
+      "rel": "battlefinish/alien_2.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_3.png",
+      "rel": "battlefinish/alien_3.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_4.png",
+      "rel": "battlefinish/alien_4.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_5.png",
+      "rel": "battlefinish/alien_5.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_6.png",
+      "rel": "battlefinish/alien_6.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_7.png",
+      "rel": "battlefinish/alien_7.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_8.png",
+      "rel": "battlefinish/alien_8.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/alien_9.png",
+      "rel": "battlefinish/alien_9.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/lose_1.png",
+      "rel": "battlefinish/lose_1.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/lose_2.png",
+      "rel": "battlefinish/lose_2.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_11.png",
+      "rel": "battlefinish/mission_11.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_12.png",
+      "rel": "battlefinish/mission_12.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_14f.png",
+      "rel": "battlefinish/mission_14f.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_15.png",
+      "rel": "battlefinish/mission_15.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_16.png",
+      "rel": "battlefinish/mission_16.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_17.png",
+      "rel": "battlefinish/mission_17.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_1_8a.png",
+      "rel": "battlefinish/mission_1_8a.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_1_8b.png",
+      "rel": "battlefinish/mission_1_8b.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_1_8c.png",
+      "rel": "battlefinish/mission_1_8c.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_1_8d.png",
+      "rel": "battlefinish/mission_1_8d.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_20.png",
+      "rel": "battlefinish/mission_20.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_21.png",
+      "rel": "battlefinish/mission_21.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_23.png",
+      "rel": "battlefinish/mission_23.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_30.png",
+      "rel": "battlefinish/mission_30.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_31.png",
+      "rel": "battlefinish/mission_31.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_32.png",
+      "rel": "battlefinish/mission_32.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/mission_9.png",
+      "rel": "battlefinish/mission_9.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/win_1.png",
+      "rel": "battlefinish/win_1.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/win_2.png",
+      "rel": "battlefinish/win_2.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/win_3.png",
+      "rel": "battlefinish/win_3.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/win_4.png",
+      "rel": "battlefinish/win_4.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/win_5.png",
+      "rel": "battlefinish/win_5.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/battlefinish/win_6.png",
+      "rel": "battlefinish/win_6.png",
+      "category": "battlefinish",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/bar_level_2.png",
+      "rel": "flagship/bar_level_2.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/bar_level_3.png",
+      "rel": "flagship/bar_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/bridge_level_1.png",
+      "rel": "flagship/bridge_level_1.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/bridge_level_2.png",
+      "rel": "flagship/bridge_level_2.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/bridge_level_3.png",
+      "rel": "flagship/bridge_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/cabin_level_1.png",
+      "rel": "flagship/cabin_level_1.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/cabin_level_2.png",
+      "rel": "flagship/cabin_level_2.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/cabin_level_3.png",
+      "rel": "flagship/cabin_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_from_bar_level_2.png",
+      "rel": "flagship/corridor_from_bar_level_2.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_from_bridge_level_2.png",
+      "rel": "flagship/corridor_from_bridge_level_2.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_from_cabin_level_2.png",
+      "rel": "flagship/corridor_from_cabin_level_2.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_from_lift_level_3.png",
+      "rel": "flagship/corridor_from_lift_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_left_window_level_3.png",
+      "rel": "flagship/corridor_left_window_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_lift_left_level_3.png",
+      "rel": "flagship/corridor_lift_left_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_lift_opposite_level_3.png",
+      "rel": "flagship/corridor_lift_opposite_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_lift_right_level_3.png",
+      "rel": "flagship/corridor_lift_right_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_right_window_level_3.png",
+      "rel": "flagship/corridor_right_window_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/corridor_window_level_3.png",
+      "rel": "flagship/corridor_window_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/diplomacy_active.png",
+      "rel": "flagship/diplomacy_active.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/diplomacy_lighter.png",
+      "rel": "flagship/diplomacy_lighter.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/diplomacy_normal.png",
+      "rel": "flagship/diplomacy_normal.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/equipment_level_3.png",
+      "rel": "flagship/equipment_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/lift_level_3.png",
+      "rel": "flagship/lift_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/flagship/production_level_3.png",
+      "rel": "flagship/production_level_3.png",
+      "category": "flagship",
+      "aspect": "4:3",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/ship_map_level_1.png",
+      "rel": "database/ship_map_level_1.png",
+      "category": "database_map",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/ship_map_level_2.png",
+      "rel": "database/ship_map_level_2.png",
+      "category": "database_map",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/ship_map_level_3.png",
+      "rel": "database/ship_map_level_3.png",
+      "category": "database_map",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/ship_map_level_4.png",
+      "rel": "database/ship_map_level_4.png",
+      "category": "database_map",
+      "aspect": "3:2",
+      "status": "done"
+    },
+    {
+      "src": "open-ig/images/generic/database/ship_map_level_5.png",
+      "rel": "database/ship_map_level_5.png",
+      "category": "database_map",
+      "aspect": "3:2",
+      "status": "done"
+    }
+  ]
+}

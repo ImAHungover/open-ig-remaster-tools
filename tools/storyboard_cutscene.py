@@ -124,19 +124,33 @@ def analyze_shot_with_vision(api_key: str, start_jpg: bytes, mid_jpg: bytes, end
     return parsed["scene_summary"], parsed["veo_prompt"]
 
 
-def remaster_keyframe(api_key: str, src_jpg: Path, dst_png: Path, scene_summary: str):
+def remaster_keyframe(api_key: str, src_jpg: Path, dst_png: Path, scene_summary: str, ref_paths: list = None):
+    ref_paths = ref_paths or []
+    parts = [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(src_jpg.read_bytes()).decode("ascii")}}]
+    ref_clause = ""
+    if ref_paths:
+        for rp in ref_paths:
+            mime = "image/png" if rp.suffix.lower() == ".png" else "image/jpeg"
+            parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(rp.read_bytes()).decode("ascii")}})
+        ref_clause = (
+            " CHARACTER & VEHICLE CONSISTENCY: The first image is the 1996 frame to remaster; the subsequent "
+            "image(s) are locked hero design reference sheets. Whenever matching combat robots, armored vehicles, "
+            "or starships appear in the 1996 frame, render them using the EXACT SAME mechanical design, armor "
+            "colors, proportions, and surface materials as the reference image(s)."
+        )
     prompt = (
-        f"Remaster this classic 1996 sci-fi CGI cutscene frame ({scene_summary}) into a photorealistic 16:9 "
-        "modern AAA movie still (Dune / Blade Runner 2049 / Mass Effect cinematography). "
-        "Strict fidelity to the reference frame: preserve the exact setting, subjects, robots, vehicles, "
-        "spacecraft, terrain, sky, lighting direction, and color palette. Upgrade all 1996 low-poly "
-        "surfaces to ultra-detailed modern cinematic CGI with realistic metal, dust, volumetric lighting, "
-        "and natural shadows. CRITICAL: FULL-BLEED 16:9 from top edge to bottom edge — NO black letterbox "
-        "bars, NO borders, NO text."
+        f"Remaster the first image (a classic 1996 sci-fi CGI cutscene frame: {scene_summary}) into a "
+        "photorealistic 16:9 modern AAA movie still (Dune / Blade Runner 2049 / Mass Effect cinematography). "
+        "Strict fidelity to the first image's composition: preserve the exact setting, subjects, robots, "
+        "vehicles, spacecraft, terrain, sky, lighting direction, and color palette."
+        f"{ref_clause} "
+        "Upgrade all 1996 low-poly surfaces to ultra-detailed modern cinematic CGI with realistic metal, "
+        "dust, volumetric lighting, and natural shadows. CRITICAL: FULL-BLEED 16:9 from top edge to bottom "
+        "edge — NO black letterbox bars, NO borders, NO text."
     )
-    b64 = base64.b64encode(src_jpg.read_bytes()).decode("ascii")
+    parts.append({"text": prompt})
     payload = {
-        "contents": [{"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": b64}}, {"text": prompt}]}],
+        "contents": [{"parts": parts}],
         "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "16:9"}},
     }
     req = urllib.request.Request(
@@ -237,8 +251,13 @@ def main() -> int:
     ap.add_argument("--min-sec", type=float, default=2.5)
     ap.add_argument("--max-sec", type=float, default=8.0)
     ap.add_argument("--cut-thresh", type=float, default=26.0)
+    ap.add_argument("--refs", nargs="*", default=[], help="Locked hero reference PNG/JPG paths for character/vehicle consistency")
+    ap.add_argument("--only-shots", default="", help="Optional comma-separated shot IDs to re-remaster (e.g., shot_06,shot_07)")
+    ap.add_argument("--force", action="store_true", help="Overwrite existing 16:9 keyframes")
     ap.add_argument("--skip-remaster", action="store_true", help="Only detect cuts & generate Vision prompts")
     args = ap.parse_args()
+    ref_paths = [Path(r) for r in args.refs if Path(r).exists()]
+    only_set = {s.strip() for s in args.only_shots.split(",") if s.strip()} if args.only_shots else None
 
     ani_path = Path(args.ani)
     out_dir = Path(args.out)
@@ -266,8 +285,9 @@ def main() -> int:
         print(f"[{idx}/{len(ranges)}] {name} ({sf/fps:.1f}s-{ef/fps:.1f}s): {summary}", flush=True)
 
         kf_png = out_dir / "02_keyframes_4k" / f"{name}.png"
-        if not args.skip_remaster and not kf_png.exists():
-            remaster_keyframe(api_key, orig_jpg, kf_png, summary)
+        should_remaster = (not args.skip_remaster) and (only_set is None or name in only_set) and (args.force or not kf_png.exists())
+        if should_remaster:
+            remaster_keyframe(api_key, orig_jpg, kf_png, summary, ref_paths=ref_paths)
             print(f"       -> 16:9 keyframe OK: {kf_png}", flush=True)
 
         shots.append({

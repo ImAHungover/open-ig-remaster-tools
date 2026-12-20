@@ -49,6 +49,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True, help="Cutscene work directory containing storyboard.json")
     ap.add_argument("--out-ani", default="", help="Override output .ani.gz path (defaults to source_ani)")
+    ap.add_argument("--preview-mp4", default="", help="Optional audio-synced preview MP4 output path")
+    ap.add_argument("--audio", default="", help="Optional WAV audio path (auto-syncs preview FPS to full audio duration)")
     ap.add_argument("--jpeg-quality", type=int, default=85, help="JPEG quality for 'J' chunks")
     args = ap.parse_args()
 
@@ -118,6 +120,42 @@ def main() -> int:
         f"({len(orig_jpegs)} frames, {out_ani.stat().st_size // 1024} KB) in {time.time()-t0:.1f}s ===",
         flush=True,
     )
+
+    if args.preview_mp4:
+        import subprocess
+        import tempfile
+        import wave
+        import imageio_ffmpeg
+
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        prev_path = Path(args.preview_mp4)
+        prev_path.parent.mkdir(parents=True, exist_ok=True)
+        sync_fps = fps_milli / 1000.0
+        if args.audio and Path(args.audio).exists():
+            with wave.open(args.audio, "rb") as wf:
+                aud_sec = wf.getnframes() / wf.getframerate()
+            if aud_sec > 0:
+                sync_fps = len(orig_jpegs) / aud_sec
+        with tempfile.TemporaryDirectory() as td:
+            tmp_vid = Path(td) / "prev.mp4"
+            vw = cv2.VideoWriter(str(tmp_vid), cv2.VideoWriter_fourcc(*"mp4v"), sync_fps, (out_w, out_h))
+            for jb in orig_jpegs:
+                arr = np.frombuffer(jb, dtype=np.uint8)
+                vw.write(cv2.imdecode(arr, cv2.IMREAD_COLOR))
+            vw.release()
+            if args.audio and Path(args.audio).exists():
+                subprocess.run([
+                    ffmpeg, "-y", "-i", str(tmp_vid), "-i", args.audio,
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-c:a", "aac",
+                    str(prev_path),
+                ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                subprocess.run([
+                    ffmpeg, "-y", "-i", str(tmp_vid),
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
+                    str(prev_path),
+                ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print(f"=== Synced preview MP4: {prev_path} ({len(orig_jpegs)/sync_fps:.2f}s @ {sync_fps:.2f}fps) ===", flush=True)
     return 0
 
 

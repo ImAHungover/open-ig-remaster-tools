@@ -7,9 +7,11 @@
 
 # Generated 4K/HD media outputs (~50 GB)
 assets-hd/
+video-remaster/
 
 # Large third-party upscaler binaries & temp batches
 tools/realesrgan/
+tools/liveportrait/
 tools/flow_batch_1/
 tools/bridge_console_refs/
 

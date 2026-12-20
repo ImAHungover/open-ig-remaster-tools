@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Track C Cutscene Assembler:
+Reads video-remaster/<cutscene>/storyboard.json + any completed Veo MP4s in 03_veo_outputs/,
+time-fits each Veo clip to its exact original frame range (keeping original HD frames for any
+shot not yet replaced), and packs directly into assets-hd/video/.../*.ani.gz!
+
+Usage:
+  uv run --with imageio-ffmpeg --with opencv-python-headless python3 tools/assemble_cutscene.py \
+      --dir video-remaster/intro_3
+"""
+
+import argparse
+import gzip
+import json
+import struct
+import sys
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+
+def load_mp4_frames(mp4_path: Path, target_count: int, out_w: int, out_h: int):
+    """Read MP4 and uniformly resample frames to match exact target_count (preserving audio sync)."""
+    cap = cv2.VideoCapture(str(mp4_path))
+    raw = []
+    while True:
+        ret, frm = cap.read()
+        if not ret:
+            break
+        raw.append(frm)
+    cap.release()
+    if not raw:
+        raise RuntimeError(f"Could not read any frames from {mp4_path}")
+
+    n_src = len(raw)
+    result = []
+    for i in range(target_count):
+        src_idx = min(n_src - 1, int(round(i * (n_src - 1) / max(1, target_count - 1))))
+        frm = raw[src_idx]
+        if frm.shape[1] != out_w or frm.shape[0] != out_h:
+            frm = cv2.resize(frm, (out_w, out_h), interpolation=cv2.INTER_AREA)
+        result.append(frm)
+    return result
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", required=True, help="Cutscene work directory containing storyboard.json")
+    ap.add_argument("--out-ani", default="", help="Override output .ani.gz path (defaults to source_ani)")
+    ap.add_argument("--jpeg-quality", type=int, default=85, help="JPEG quality for 'J' chunks")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    work_dir = Path(args.dir)
+    board = json.loads((work_dir / "storyboard.json").read_text())
+    src_ani = Path(board["source_ani"])
+    out_ani = Path(args.out_ani) if args.out_ani else src_ani
+
+    # Load existing HD frames as fallback for any unreplaced shots
+    orig_jpegs = []
+    with gzip.open(src_ani, "rb") as gz:
+        w, h, nframes, fps_milli = struct.unpack("<iiii", gz.read(16))
+        while True:
+            tag = gz.read(1)
+            if not tag or tag == b"X":
+                break
+            if tag == b"J":
+                jlen = struct.unpack("<i", gz.read(4))[0]
+                orig_jpegs.append(gz.read(jlen))
+
+    # Build final frame JPEG list at true 16:9 (1280x720) so MovieScreen renders full widescreen
+    out_w, out_h = 1280, 720
+    # Resize any fallback non-16:9 frames if mixing partial Veo shots
+    if w != out_w or h != out_h:
+        resized_fallback = []
+        for jb in orig_jpegs:
+            arr = np.frombuffer(jb, dtype=np.uint8)
+            bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+            bgr = cv2.resize(bgr, (out_w, out_h), interpolation=cv2.INTER_AREA)
+            ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), args.jpeg_quality])
+            resized_fallback.append(buf.tobytes() if ok else jb)
+        orig_jpegs = resized_fallback
+    replaced_shots = 0
+    for s in board["shots"]:
+        mp4 = work_dir / s["veo_mp4"]
+        if not mp4.exists():
+            continue
+        start_f = s["start_frame"]
+        end_f = s["end_frame"]
+        count = end_f - start_f
+        print(f"[VEO] {s['id']}: {mp4.name} -> frames {start_f}..{end_f} ({count} frames)", flush=True)
+        bgr_frames = load_mp4_frames(mp4, count, out_w, out_h)
+        for offset, bgr in enumerate(bgr_frames):
+            ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), args.jpeg_quality])
+            if not ok:
+                raise RuntimeError("JPEG encode failed")
+            orig_jpegs[start_f + offset] = buf.tobytes()
+        replaced_shots += 1
+
+    if replaced_shots == 0:
+        print("No Veo MP4s found in 03_veo_outputs/ yet — nothing to assemble.")
+        return 0
+
+    tmp_out = out_ani.with_suffix(".tmp.ani.gz")
+    with gzip.open(tmp_out, "wb", compresslevel=1) as gz:
+        gz.write(struct.pack("<iiii", out_w, out_h, len(orig_jpegs), fps_milli))
+        for jb in orig_jpegs:
+            gz.write(b"J")
+            gz.write(struct.pack("<i", len(jb)))
+            gz.write(jb)
+        gz.write(b"X")
+    tmp_out.replace(out_ani)
+
+    print(
+        f"=== Assembled {out_ani.name}: {replaced_shots}/{len(board['shots'])} Veo shots spliced "
+        f"({len(orig_jpegs)} frames, {out_ani.stat().st_size // 1024} KB) in {time.time()-t0:.1f}s ===",
+        flush=True,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

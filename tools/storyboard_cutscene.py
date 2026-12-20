@@ -133,20 +133,21 @@ def remaster_keyframe(api_key: str, src_jpg: Path, dst_png: Path, scene_summary:
             mime = "image/png" if rp.suffix.lower() == ".png" else "image/jpeg"
             parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(rp.read_bytes()).decode("ascii")}})
         ref_clause = (
-            " CHARACTER & VEHICLE CONSISTENCY: The first image is the 1996 frame to remaster; the subsequent "
-            "image(s) are locked hero design reference sheets. Whenever matching combat robots, armored vehicles, "
-            "or starships appear in the 1996 frame, render them using the EXACT SAME mechanical design, armor "
-            "colors, proportions, and surface materials as the reference image(s)."
+            " STYLE, CHARACTER & VEHICLE CONSISTENCY: The first image is the 1996 frame to remaster; the subsequent "
+            "image(s) are locked modern AAA photorealistic reference stills. Match their exact cinematic desert lighting, "
+            "atmospheric dust haze, film grain, color grading, and surface photorealism. Whenever matching combat robots, "
+            "armored vehicles, or starships appear in the 1996 frame, render them using the EXACT SAME mechanical design, "
+            "armor silhouette, weathering, colors, proportions, and materials as the reference image(s)."
         )
     prompt = (
-        f"Remaster the first image (a classic 1996 sci-fi CGI cutscene frame: {scene_summary}) into a "
-        "photorealistic 16:9 modern AAA movie still (Dune / Blade Runner 2049 / Mass Effect cinematography). "
-        "Strict fidelity to the first image's composition: preserve the exact setting, subjects, robots, "
-        "vehicles, spacecraft, terrain, sky, lighting direction, and color palette."
+        f"Completely re-render the first image (a 1996 low-poly sci-fi CGI cutscene frame: {scene_summary}) as a "
+        "modern $200M live-action sci-fi movie still (Dune / Blade Runner 2049 / District 9 cinematography, shot on "
+        "anamorphic 35mm cinema lens). Keep the exact camera angle, framing, and subject positions from the first image, "
+        "but COMPLETELY REPLACE all 1996 low-poly geometry, flat shading, pixelated textures, and toy-like CGI with "
+        "hyper-realistic weathered heavy military metal, hydraulic joints, scuffs, real windswept sand dunes, kicked-up "
+        "dust plumes, volumetric sunlight, and natural cinematic shadows."
         f"{ref_clause} "
-        "Upgrade all 1996 low-poly surfaces to ultra-detailed modern cinematic CGI with realistic metal, "
-        "dust, volumetric lighting, and natural shadows. CRITICAL: FULL-BLEED 16:9 from top edge to bottom "
-        "edge — NO black letterbox bars, NO borders, NO text."
+        "CRITICAL: FULL-BLEED 16:9 from top edge to bottom edge — NO black letterbox bars, NO borders, NO text, NO 1996 CGI look."
     )
     parts.append({"text": prompt})
     payload = {
@@ -264,12 +265,27 @@ def main() -> int:
     for sub in ("01_originals", "02_keyframes_4k", "03_veo_outputs"):
         (out_dir / sub).mkdir(parents=True, exist_ok=True)
 
+    api_key = load_api_key()
+    board_path = out_dir / "storyboard.json"
+    if only_set and board_path.exists():
+        board = json.loads(board_path.read_text())
+        for s in board["shots"]:
+            if s["id"] not in only_set:
+                continue
+            orig_jpg = out_dir / s["original_jpg"]
+            kf_png = out_dir / s["keyframe_4k"]
+            if args.force or not kf_png.exists():
+                print(f"[re-remaster] {s['id']} with {len(ref_paths)} ref(s)...", flush=True)
+                remaster_keyframe(api_key, orig_jpg, kf_png, s.get("scene_summary", ""), ref_paths=ref_paths)
+                print(f"       -> 16:9 keyframe OK: {kf_png}", flush=True)
+                time.sleep(0.5)
+        return 0
+
     w, h, fps_milli, jpegs = load_ani_jpegs(ani_path, args.zip, args.entry)
     fps = fps_milli / 1000.0
     ranges = detect_scene_cuts(jpegs, fps, args.min_sec, args.max_sec, args.cut_thresh)
     print(f"Detected {len(ranges)} real scene-cut shots across {len(jpegs)/fps:.1f}s ({ani_path.name})", flush=True)
 
-    api_key = load_api_key()
     shots = []
     for idx, (sf, ef) in enumerate(ranges, 1):
         name = f"shot_{idx:02d}"

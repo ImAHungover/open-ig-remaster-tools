@@ -134,18 +134,19 @@ def remaster_keyframe(api_key: str, src_jpg: Path, dst_png: Path, scene_summary:
             parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(rp.read_bytes()).decode("ascii")}})
         ref_clause = (
             " STYLE, CHARACTER & VEHICLE CONSISTENCY: The first image is the 1996 frame to remaster; the subsequent "
-            "image(s) are locked modern AAA photorealistic reference stills. Match their exact cinematic desert lighting, "
-            "atmospheric dust haze, film grain, color grading, and surface photorealism. Whenever matching combat robots, "
+            "image(s) are locked modern AAA photorealistic reference stills. Match their exact cinematic lighting, "
+            "color grading, film grain, and surface photorealism. Whenever matching characters, combat robots, "
             "armored vehicles, or starships appear in the 1996 frame, render them using the EXACT SAME mechanical design, "
             "armor silhouette, weathering, colors, proportions, and materials as the reference image(s)."
         )
     prompt = (
         f"Completely re-render the first image (a 1996 low-poly sci-fi CGI cutscene frame: {scene_summary}) as a "
-        "modern $200M live-action sci-fi movie still (Dune / Blade Runner 2049 / District 9 cinematography, shot on "
-        "anamorphic 35mm cinema lens). Keep the exact camera angle, framing, and subject positions from the first image, "
-        "but COMPLETELY REPLACE all 1996 low-poly geometry, flat shading, pixelated textures, and toy-like CGI with "
-        "hyper-realistic weathered heavy military metal, hydraulic joints, scuffs, real windswept sand dunes, kicked-up "
-        "dust plumes, volumetric sunlight, and natural cinematic shadows."
+        "modern $200M live-action sci-fi movie still (Dune / Blade Runner 2049 / The Expanse cinematography, shot on "
+        "anamorphic 35mm cinema lens). Keep the exact camera angle, framing, environment, and subject positions from "
+        "the first image (if it is set in deep space, keep pure deep black outer space with stars and nebulae — never "
+        "add ground or terrain), while COMPLETELY REPLACING all 1996 low-poly geometry, flat shading, pixelated "
+        "textures, and toy-like CGI with hyper-realistic weathered military metal, fine hull greebling, volumetric "
+        "lighting, and natural cinematic contrast."
         f"{ref_clause} "
         "CRITICAL: FULL-BLEED 16:9 from top edge to bottom edge — NO black letterbox bars, NO borders, NO text, NO 1996 CGI look."
     )

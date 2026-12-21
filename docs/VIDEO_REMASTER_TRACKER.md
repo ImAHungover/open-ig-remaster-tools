@@ -8,8 +8,19 @@
 
 ## Overall Progress
 
-- **Track C (Veo 16:9 Remastered):** `6` completed (`intro_1`, `intro_3`, `flagship_arrival`, `colony_ship_arrival`, `colony_ship_arrival_2`, `escort`) · `0` in progress
+- **Track C (Veo 16:9 Remastered):** `6` completed (`intro_1`, `intro_3`, `flagship_arrival`, `colony_ship_arrival`, `colony_ship_arrival_2`, `escort`) · `1` in progress (`merchant_attacked`)
 - **Fallback Baseline:** All `38` flagship story cutscenes already have 4× Real-ESRGAN upscaled `.ani.gz` (`1280×800`) in `assets-hd/video/` from Phase 3.
+
+---
+
+## Review Feedback & Polish Queue
+
+Captured during side-by-side review — held until user asks to batch-fix:
+
+| Status | Cutscene | Timestamp / Shot | Feedback & Fix Plan |
+| --- | --- | --- | --- |
+| 📝 Logged | `intro_3` | `00:32` (`shot_06`) | Robot heads are inconsistent (left two have gun-turret heads, center has yellow eyes, right has small dark head). Make all 4 robots have the **exact same rounded metallic humanoid head with two glowing red eyes** matching `shot_08.png`. |
+| 📝 Logged | `colony_ship_arrival` | `00:09` (`shot_02`) | Lower cylindrical colony ship has glowing blue turbine/engine lights on its **front nose** (facing left) instead of its stern. Clean up the front bow so it's a solid nose/cockpit with engine glow only at the rear. |
 
 ---
 
@@ -17,7 +28,7 @@
 
 | Status | Cutscene | Zip Source | Duration | Shots | Notes |
 | --- | --- | --- | ---: | ---: | --- |
-| ✅ Done | `generic/intro/intro_1.ani.gz` | `open-ig-video-06-0.8.zip` | 3m 24s | 30 | Act-locked 5-act remaster + 6 polish fixes (`shot_02–04, 06, 17, 19`). Live in `assets-hd/`. |
+| ✅ Approved | `generic/intro/intro_1.ani.gz` | `open-ig-video-06-0.8.zip` | 3m 24s | 30 | Act-locked 5-act remaster + 6 polish fixes (`shot_02–04, 06, 17, 19`). **Reviewed & Approved** side-by-side. Live in `assets-hd/`. |
 | ⏳ Pending | `generic/intro/intro_2.ani.gz` | `open-ig-video-07-0.8.zip` | 4m 50s | ~45 | Largest intro sequence; run in 4–5 batches once Flow credits are topped up. |
 | ✅ Done | `generic/intro/intro_3.ani.gz` | `open-ig-video-06-0.8.zip` | 50.4s | 10 | Consistent `--refs` desert robots & Humvees + full 57.02s audio-synced preview. Live in `assets-hd/`. |
 | ⏳ Pending | `generic/intro/gt_interactive_intro.ani.gz` | `open-ig-video-06-0.8.zip` | 1m 46s | ~16 | Publisher intro logo/montage. |
@@ -31,11 +42,11 @@ Best visual payoff per Google Flow credit — seen frequently or at iconic campa
 
 | Status | Cutscene | Zip Source | Duration | Shots | Notes |
 | --- | --- | --- | ---: | ---: | --- |
-| ✅ Done | `generic/interlude/flagship_arrival.ani.gz` | `open-ig-video-04-0.8.zip` | 33.5s | 5 | Pure blue-violet black-hole 5-shot Veo remaster + full audio-synced preview. Live in `assets-hd/`. |
+| ✅ Approved | `generic/interlude/flagship_arrival.ani.gz` | `open-ig-video-04-0.8.zip` | 33.5s | 5 | Pure blue-violet black-hole 5-shot Veo remaster. **Reviewed & Approved** side-by-side. Live in `assets-hd/`. |
 | ✅ Done | `generic/interlude/colony_ship_arrival.ani.gz` | `open-ig-video-04-0.8.zip` | 24.7s | 3 | Cool cyan-violet black-hole 3-shot Veo remaster matching `flagship_arrival` + full audio-synced preview. Live in `assets-hd/`. |
-| ✅ Done | `generic/interlude/colony_ship_arrival_2.ani.gz` | `open-ig-video-04-0.8.zip` | 14.5s | 2 | Cool cyan-violet black-hole 2-shot remaster (reused black-hole opener + 5-engine colony ship). Live in `assets-hd/`. |
-| ✅ Done | `generic/interlude/escort.ani.gz` | `open-ig-video-04-0.8.zip` | 32.4s | 5 | Hero-fleet-locked 5-shot deep-space escort remaster + side-by-side comparison. Live in `assets-hd/`. |
-| ⏳ Pending | `generic/interlude/merchant_attacked.ani.gz` | `open-ig-video-04-0.8.zip` | 26.4s | ~4 | Pirates ambushing merchant convoy. |
+| ✅ Approved | `generic/interlude/colony_ship_arrival_2.ani.gz` | `open-ig-video-04-0.8.zip` | 14.5s | 2 | Cool cyan-violet black-hole 2-shot remaster (head-on emergence). **Reviewed & Approved** side-by-side. Live in `assets-hd/`. |
+| ✅ Approved | `generic/interlude/escort.ani.gz` | `open-ig-video-04-0.8.zip` | 32.4s | 5 | Hero-fleet-locked 5-shot deep-space escort remaster. **Reviewed & Approved** side-by-side. Live in `assets-hd/`. |
+| 🔄 In Progress | `generic/interlude/merchant_attacked.ani.gz` | `open-ig-video-04-0.8.zip` | 26.4s | ~4 | Pirates ambushing merchant convoy. |
 | ⏳ Pending | `generic/interlude/merchant_destroyed.ani.gz` | `open-ig-video-04-0.8.zip` | 12.9s | ~2 | Merchant convoy destroyed. |
 | ⏳ Pending | `generic/interlude/deploy_hubble.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Orbital telescope launch. |
 | ⏳ Pending | `generic/interlude/deploy_satellite.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Orbital satellite launch (reused repeatedly). |

@@ -73,33 +73,33 @@ Best visual payoff per Google Flow credit — seen frequently or at iconic campa
 
 ---
 
-## Standard Remaster Runbook (Per Cutscene)
+## Standard Remaster Runbook (5-Step Review-First Flow)
 
-1. **Detect cuts & generate Vision prompts (no keyframes yet):**
+1. **Watch the 1996 Original First (Before Any AI Generation):**
+   Export the untouched 1996 cutscene with synced audio and open it in QuickTime so you can review the original pacing, camera angles, and story beats first:
    ```bash
-   uv run --with opencv-python-headless python3 tools/storyboard_cutscene.py \
-     --ani assets-hd/video/generic/<cat>/<name>.ani.gz \
-     --zip open-ig/install/<zip> \
+   uv run --offline --with imageio-ffmpeg --with opencv-python-headless python3 tools/export_original_mp4.py \
      --entry generic/<cat>/<name>.ani.gz \
-     --out video-remaster/<name> --skip-remaster
+     --audio assets-hd/audio/<lang>/<cat>/<name>.wav \
+     --out video-remaster/<name>/<name>_original_1996.mp4
+   open video-remaster/<name>/<name>_original_1996.mp4
    ```
-2. **Generate 1 Hero Anchor keyframe per Act/subject, then lock remaining shots with `--refs`:**
-   ```bash
-   uv run --with opencv-python-headless python3 tools/storyboard_cutscene.py \
-     --ani assets-hd/video/generic/<cat>/<name>.ani.gz \
-     --out video-remaster/<name> --only-shots shot_01 --force
-
-   uv run --with opencv-python-headless python3 tools/storyboard_cutscene.py \
-     --ani assets-hd/video/generic/<cat>/<name>.ani.gz \
-     --out video-remaster/<name> --refs video-remaster/<name>/02_keyframes_4k/shot_01.png \
-     --only-shots shot_02,shot_03,... --force
-   ```
-3. **Google Flow Veo Generation:** Drag `02_keyframes_4k/` (in ≤10-shot batches) into a `+ New project` in Google Flow → run Video `Frames` (`720p`, `16:9`) → download MP4s into `03_veo_outputs/shot_XX.mp4`.
-4. **Assemble live `.ani.gz` + full audio-synced preview MP4:**
+2. **Collect User Art-Direction Inputs:**
+   Capture your notes on tone, visual style, ship/character consistency, flight directions, and effects (e.g., *"cool cyan-violet black hole, no red circles, no flames"*, *"ship emerging head-on out of the portal"*).
+3. **Process & Remaster (Cuts → Keyframes → Google Flow Veo):**
+   - Extract real scene cuts and 1996 frames into `video-remaster/<name>/01_originals/`.
+   - Generate consistent, Hero-Anchor-locked 16:9 keyframes (`02_keyframes_4k/`) incorporating your exact art-direction inputs, inspect them visually, and open in Finder.
+   - Drag keyframes into a `+ New project` in **Google Flow** (in ≤10-shot batches) → generate 720p 16:9 Veo clips (`Video -> Frames`) → download into `03_veo_outputs/shot_XX.mp4`.
+4. **Assemble & Review Side-by-Side Comparison (`1996 Original` vs. `Veo 16:9`):**
+   Always export BOTH the live `.ani.gz` and the audio-synced side-by-side comparison MP4, and open the comparison in QuickTime:
    ```bash
    uv run --offline --with imageio-ffmpeg --with opencv-python-headless python3 tools/assemble_cutscene.py \
      --dir video-remaster/<name> \
      --preview-mp4 video-remaster/<name>/<name>_veo_16x9_full_audio.mp4 \
+     --compare-mp4 video-remaster/<name>/<name>_before_vs_after.mp4 \
      --audio assets-hd/audio/<lang>/<cat>/<name>.wav
+   open video-remaster/<name>/<name>_before_vs_after.mp4
    ```
-5. **Update this tracker** (`✅ Done`) and commit tracker updates to `main`.
+5. **Fine-Tune & Update Tracker:**
+   - Polish any individual shot if needed and re-verify via the side-by-side comparison MP4.
+   - Mark `✅ Done` in this tracker and commit to `main`.

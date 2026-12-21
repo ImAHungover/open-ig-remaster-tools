@@ -8,7 +8,7 @@
 
 ## Overall Progress
 
-- **Track C (Veo 16:9 Remastered):** `8` completed (`intro_1`, `intro_3`, `flagship_arrival`, `colony_ship_arrival`, `colony_ship_arrival_2`, `escort`, `merchant_attacked`, `merchant_destroyed`) · `0` in progress
+- **Track C (Veo 16:9 Remastered):** `12` completed (`intro_1`, `intro_3`, **100% of Tier 2 (10/10)**) · `0` in progress
 - **Fallback Baseline:** All `38` flagship story cutscenes already have 4× Real-ESRGAN upscaled `.ani.gz` (`1280×800`) in `assets-hd/video/` from Phase 3.
 
 ---
@@ -48,10 +48,10 @@ Best visual payoff per Google Flow credit — seen frequently or at iconic campa
 | ✅ Approved | `generic/interlude/escort.ani.gz` | `open-ig-video-04-0.8.zip` | 32.4s | 5 | Hero-fleet-locked 5-shot deep-space escort remaster. **Reviewed & Approved** side-by-side. Live in `assets-hd/`. |
 | ✅ Done | `generic/interlude/merchant_attacked.ani.gz` | `open-ig-video-04-0.8.zip` | 26.4s | 4 | Cross-cutscene freighter locked to `escort` + Start→End `shot_03→04` glide + 3 consistent pirate raiders. Live in `assets-hd/`. |
 | ✅ Done | `generic/interlude/merchant_destroyed.ani.gz` | `open-ig-video-04-0.8.zip` | 12.9s | 2 | Cross-cutscene freighter & bronze interceptor locked to `merchant_attacked` v2 + stern reactor detonation. Live in `assets-hd/`. |
-| ⏳ Pending | `generic/interlude/deploy_hubble.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Orbital telescope launch. |
-| ⏳ Pending | `generic/interlude/deploy_satellite.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Orbital satellite launch (reused repeatedly). |
-| ⏳ Pending | `generic/interlude/deploy_spy_satellite_1.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Spy satellite 1 launch. |
-| ⏳ Pending | `generic/interlude/deploy_spy_satellite_2.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Spy satellite 2 launch. |
+| ✅ Done | `generic/interlude/deploy_hubble.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | 1 | Single continuous 190-frame Veo 16:9 shot (unfolding telescope petals above blue planet). Live in `assets-hd/`. |
+| ✅ Done | `generic/interlude/deploy_satellite.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | 1 | Single continuous 190-frame Veo 16:9 shot (orbital relay satellite extending antennae). Live in `assets-hd/`. |
+| ✅ Done | `generic/interlude/deploy_spy_satellite_1.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | 1 | Single continuous 190-frame Veo 16:9 shot (stealth cyan-thruster spy sat past purple nebula). Live in `assets-hd/`. |
+| ✅ Done | `generic/interlude/deploy_spy_satellite_2.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | 1 | Single continuous 190-frame Veo 16:9 shot (amber-thruster recon sat beneath inverted horizon). Live in `assets-hd/`. |
 
 ---
 

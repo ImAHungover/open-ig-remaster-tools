@@ -8,7 +8,7 @@
 
 ## Overall Progress
 
-- **Track C (Veo 16:9 Remastered):** `7` completed (`intro_1`, `intro_3`, `flagship_arrival`, `colony_ship_arrival`, `colony_ship_arrival_2`, `escort`, `merchant_attacked`) · `0` in progress
+- **Track C (Veo 16:9 Remastered):** `8` completed (`intro_1`, `intro_3`, `flagship_arrival`, `colony_ship_arrival`, `colony_ship_arrival_2`, `escort`, `merchant_attacked`, `merchant_destroyed`) · `0` in progress
 - **Fallback Baseline:** All `38` flagship story cutscenes already have 4× Real-ESRGAN upscaled `.ani.gz` (`1280×800`) in `assets-hd/video/` from Phase 3.
 
 ---
@@ -47,7 +47,7 @@ Best visual payoff per Google Flow credit — seen frequently or at iconic campa
 | ✅ Approved | `generic/interlude/colony_ship_arrival_2.ani.gz` | `open-ig-video-04-0.8.zip` | 14.5s | 2 | Cool cyan-violet black-hole 2-shot remaster (head-on emergence). **Reviewed & Approved** side-by-side. Live in `assets-hd/`. |
 | ✅ Approved | `generic/interlude/escort.ani.gz` | `open-ig-video-04-0.8.zip` | 32.4s | 5 | Hero-fleet-locked 5-shot deep-space escort remaster. **Reviewed & Approved** side-by-side. Live in `assets-hd/`. |
 | ✅ Done | `generic/interlude/merchant_attacked.ani.gz` | `open-ig-video-04-0.8.zip` | 26.4s | 4 | Cross-cutscene freighter locked to `escort` + Start→End `shot_03→04` glide + 3 consistent pirate raiders. Live in `assets-hd/`. |
-| ⏳ Pending | `generic/interlude/merchant_destroyed.ani.gz` | `open-ig-video-04-0.8.zip` | 12.9s | ~2 | Merchant convoy destroyed. |
+| ✅ Done | `generic/interlude/merchant_destroyed.ani.gz` | `open-ig-video-04-0.8.zip` | 12.9s | 2 | Cross-cutscene freighter & bronze interceptor locked to `merchant_attacked` v2 + stern reactor detonation. Live in `assets-hd/`. |
 | ⏳ Pending | `generic/interlude/deploy_hubble.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Orbital telescope launch. |
 | ⏳ Pending | `generic/interlude/deploy_satellite.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Orbital satellite launch (reused repeatedly). |
 | ⏳ Pending | `generic/interlude/deploy_spy_satellite_1.ani.gz` | `open-ig-video-04-0.8.zip` | 10.6s | ~2 | Spy satellite 1 launch. |

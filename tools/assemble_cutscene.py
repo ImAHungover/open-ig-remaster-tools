@@ -50,6 +50,7 @@ def main() -> int:
     ap.add_argument("--dir", required=True, help="Cutscene work directory containing storyboard.json")
     ap.add_argument("--out-ani", default="", help="Override output .ani.gz path (defaults to source_ani)")
     ap.add_argument("--preview-mp4", default="", help="Optional audio-synced preview MP4 output path")
+    ap.add_argument("--compare-mp4", default="", help="Optional side-by-side 1996 Original vs Veo 16:9 audio-synced comparison MP4")
     ap.add_argument("--audio", default="", help="Optional WAV audio path (auto-syncs preview FPS to full audio duration)")
     ap.add_argument("--jpeg-quality", type=int, default=85, help="JPEG quality for 'J' chunks")
     args = ap.parse_args()
@@ -156,6 +157,82 @@ def main() -> int:
                     str(prev_path),
                 ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         print(f"=== Synced preview MP4: {prev_path} ({len(orig_jpegs)/sync_fps:.2f}s @ {sync_fps:.2f}fps) ===", flush=True)
+
+    if args.compare_mp4:
+        import glob
+        import io
+        import subprocess
+        import tempfile
+        import wave
+        import zipfile
+        import imageio_ffmpeg
+
+        # Auto-locate untouched 1996 original .ani.gz inside open-ig/install/open-ig-video-*.zip
+        rel_entry = str(src_ani).split("assets-hd/video/")[-1]
+        orig_1996_bgr = []
+        for zp in sorted(glob.glob("open-ig/install/open-ig-video-*.zip")):
+            with zipfile.ZipFile(zp) as zf:
+                if rel_entry in zf.namelist():
+                    raw = gzip.decompress(zf.read(rel_entry))
+                    bio = io.BytesIO(raw)
+                    ow, oh, _, _ = struct.unpack("<iiii", bio.read(16))
+                    pal = np.zeros((256, 3), dtype=np.uint8)
+                    cur = np.zeros((oh, ow, 3), dtype=np.uint8)
+                    while True:
+                        c = bio.read(1)
+                        if not c or c == b"X":
+                            break
+                        if c == b"P":
+                            plen = bio.read(1)[0]
+                            pb = bio.read(plen * 3)
+                            for j in range(plen):
+                                pal[j] = (pb[j * 3 + 2], pb[j * 3 + 1], pb[j * 3])
+                        elif c == b"I":
+                            idx = np.frombuffer(bio.read(ow * oh), dtype=np.uint8).reshape((oh, ow))
+                            cur = pal[idx]
+                            orig_1996_bgr.append(cv2.resize(cur, (640, 480), interpolation=cv2.INTER_NEAREST))
+                    break
+
+        if not orig_1996_bgr:
+            print(f"[WARN] Could not find 1996 original '{rel_entry}' in open-ig/install/open-ig-video-*.zip — skipping compare MP4.", flush=True)
+        else:
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            cmp_path = Path(args.compare_mp4)
+            cmp_path.parent.mkdir(parents=True, exist_ok=True)
+            sync_fps = fps_milli / 1000.0
+            if args.audio and Path(args.audio).exists():
+                with wave.open(args.audio, "rb") as wf:
+                    aud_sec = wf.getnframes() / wf.getframerate()
+                if aud_sec > 0:
+                    sync_fps = len(orig_jpegs) / aud_sec
+            # Side-by-side canvas: Left 640x540 (4:3 1996 original) + Right 960x540 (16:9 Veo remaster) = 1600x540
+            cw, ch = 1600, 540
+            with tempfile.TemporaryDirectory() as td:
+                tmp_vid = Path(td) / "cmp.mp4"
+                vw = cv2.VideoWriter(str(tmp_vid), cv2.VideoWriter_fourcc(*"mp4v"), sync_fps, (cw, ch))
+                for i, jb in enumerate(orig_jpegs):
+                    canvas = np.zeros((ch, cw, 3), dtype=np.uint8)
+                    ob = orig_1996_bgr[min(i, len(orig_1996_bgr) - 1)]
+                    canvas[30:510, 0:640] = ob
+                    rem = cv2.imdecode(np.frombuffer(jb, dtype=np.uint8), cv2.IMREAD_COLOR)
+                    canvas[0:540, 640:1600] = cv2.resize(rem, (960, 540), interpolation=cv2.INTER_AREA)
+                    cv2.putText(canvas, "1996 ORIGINAL (320x200)", (16, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (180, 210, 255), 2, cv2.LINE_AA)
+                    cv2.putText(canvas, "VEO 16:9 REMASTER (1280x720)", (656, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (120, 255, 180), 2, cv2.LINE_AA)
+                    vw.write(canvas)
+                vw.release()
+                if args.audio and Path(args.audio).exists():
+                    subprocess.run([
+                        ffmpeg, "-y", "-i", str(tmp_vid), "-i", args.audio,
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-c:a", "aac",
+                        str(cmp_path),
+                    ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    subprocess.run([
+                        ffmpeg, "-y", "-i", str(tmp_vid),
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
+                        str(cmp_path),
+                    ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"=== Side-by-side comparison MP4: {cmp_path} ({len(orig_jpegs)/sync_fps:.2f}s @ {sync_fps:.2f}fps) ===", flush=True)
     return 0
 
 

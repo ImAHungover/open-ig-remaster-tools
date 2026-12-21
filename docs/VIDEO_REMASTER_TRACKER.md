@@ -8,7 +8,7 @@
 
 ## Overall Progress
 
-- **Track C (Veo 16:9 Remastered):** `3` completed (`intro_1`, `intro_3`, `flagship_arrival`) · `0` in progress
+- **Track C (Veo 16:9 Remastered):** `4` completed (`intro_1`, `intro_3`, `flagship_arrival`, `colony_ship_arrival`) · `0` in progress
 - **Fallback Baseline:** All `38` flagship story cutscenes already have 4× Real-ESRGAN upscaled `.ani.gz` (`1280×800`) in `assets-hd/video/` from Phase 3.
 
 ---
@@ -31,8 +31,8 @@ Best visual payoff per Google Flow credit — seen frequently or at iconic campa
 
 | Status | Cutscene | Zip Source | Duration | Shots | Notes |
 | --- | --- | --- | ---: | ---: | --- |
-| ✅ Done | `generic/interlude/flagship_arrival.ani.gz` | `open-ig-video-04-0.8.zip` | 33.5s | 5 | Deep-space hero-locked 5-shot Veo remaster + full audio-synced preview. Live in `assets-hd/`. |
-| ⏳ Pending | `generic/interlude/colony_ship_arrival.ani.gz` | `open-ig-video-04-0.8.zip` | 24.7s | ~4 | Colony ship landing (reused repeatedly in-game). |
+| ✅ Done | `generic/interlude/flagship_arrival.ani.gz` | `open-ig-video-04-0.8.zip` | 33.5s | 5 | Pure blue-violet black-hole 5-shot Veo remaster + full audio-synced preview. Live in `assets-hd/`. |
+| ✅ Done | `generic/interlude/colony_ship_arrival.ani.gz` | `open-ig-video-04-0.8.zip` | 24.7s | 3 | Cool cyan-violet black-hole 3-shot Veo remaster matching `flagship_arrival` + full audio-synced preview. Live in `assets-hd/`. |
 | ⏳ Pending | `generic/interlude/colony_ship_arrival_2.ani.gz` | `open-ig-video-04-0.8.zip` | 14.5s | ~2 | Alternate colony ship landing. |
 | ⏳ Pending | `generic/interlude/escort.ani.gz` | `open-ig-video-04-0.8.zip` | 32.4s | ~5 | Fleet escort mission cutscene. |
 | ⏳ Pending | `generic/interlude/merchant_attacked.ani.gz` | `open-ig-video-04-0.8.zip` | 26.4s | ~4 | Pirates ambushing merchant convoy. |

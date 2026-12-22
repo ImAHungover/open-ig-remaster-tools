@@ -6,10 +6,24 @@
 
 ---
 
-## Overall Progress
+## Overall Progress (Updated 2026-12-22)
 
-- **Track C (Veo 16:9 Remastered):** `12` completed (`intro_1`, `intro_3`, **100% of Tier 2 (10/10)**) · `0` in progress
-- **Fallback Baseline:** All `38` flagship story cutscenes already have 4× Real-ESRGAN upscaled `.ani.gz` (`1280×800`) in `assets-hd/video/` from Phase 3.
+- **Track C (Veo 16:9 Remastered, Live in `assets-hd/`):** **`12` completed** (`intro_1`, `intro_3`, **100% of Tier 2: 10/10**) · **`2` in Step 2 (1996 originals exported & awaiting art-direction inputs):** `take_prisoner`, `spy_on_johnson` · **`21` pending**
+- **Unified Side-by-Side Review Folder:** `video-remaster/00_REVIEW_COMPARISONS/` (`01_intro_1_compare.mp4` through `12_deploy_spy_satellite_2_compare.mp4`, all full-audio synced `1996 Original` vs. `Veo 16:9`).
+- **Fallback Baseline:** All `38` flagship story cutscenes already have 4× Real-ESRGAN upscaled `.ani.gz` (`1280×800`) in `assets-hd/video/` from Phase 3, plus 12/12 widescreen 4K UI backdrops and 444/444 48 kHz HD WAV audio tracks.
+
+### Proven Production Rules & Style Locks
+- **Hyperspace Portals (`flagship_arrival`, `colony_ship_arrival`, `colony_ship_arrival_2`):** Always use the cool **cyan-violet-white gravitational black-hole/wormhole** aesthetic — NO red concentric circles, NO orange/red flames, and ships must physically emerge *out of* the event horizon.
+- **Merchant Convoy Arc (`escort` → `merchant_attacked` → `merchant_destroyed`):** All 3 share the exact same white-and-dark-grey segmented-spine merchant freighter (`escort/02_keyframes_4k/shot_02.png`) and sleek dark-bronze twin-nacelle pirate interceptors (`merchant_attacked_v2/02_keyframes_4k/shot_01.png`).
+- **Short Orbital Cutscenes (`≤190 frames`):** Map 1:1 to a single continuous 8s (192-frame) Veo Text-to-Video shot — zero mid-video cuts and zero manual uploads needed.
+- **Start→End Frame Locking:** Use for smooth ship reveals (`escort` `shot_01→02`), but avoid when a long ship hull could stretch between distant angles (`merchant_attacked` v2 uses clean independent Start-frame shots).
+- **Tool / Quota Notes:** Google Flow is topped up (supports both Text-to-Video and Image generation). Built-in `image-generator` hit its 96h cap on Dec 21 (~resets Dec 25); AI Studio `.env.local` returns `402` unless topped up via Google Cloud Billing.
+
+### Prioritized Next Plan
+1. **Tier 3 — Story Interludes (Immediate Next):** Finish **`take_prisoner`** (`40.55s`, ~6 shots) and **`spy_on_johnson`** (`29.26s`, ~4 shots) — 1996 originals are already exported and ready for art-direction notes; then **`retake_prototype`** (~9 shots) and **`deploy_hubble_2`** (~11 shots).
+2. **Tier 3 — Campaign Dreams & Demotions:** **`dream_1`–`dream_4`** (2–7 shots each) + **`fired_level_1` / `fired_level_3`** (3–5 shots each).
+3. **Tier 1 — Complete Intro Trilogy & Finale:** **`intro_2`** (`4m 50s`, ~45 shots in 5 batches), **`gt_interactive_intro`** (~16 shots), and **`win`** (`2m 10s`, ~20 shots).
+4. **Tier 4 — Major Level Intros & Long Sequences:** **`level_2_intro`** (~16), **`level_5_intro`** (~15), **`level_4_intro`** (~20), **`thorin_escort`** (~22), **`level_3_intro`** (~38).
 
 ---
 
@@ -59,8 +73,8 @@ Best visual payoff per Google Flow credit — seen frequently or at iconic campa
 
 | Status | Cutscene | Zip Source | Duration | Shots | Notes |
 | --- | --- | --- | ---: | ---: | --- |
-| ⏳ Pending | `generic/interlude/take_prisoner.ani.gz` | `open-ig-video-06-0.8.zip` | 39.7s | ~6 | Capturing the rebel prisoner. |
-| ⏳ Pending | `generic/interlude/spy_on_johnson.ani.gz` | `open-ig-video-06-0.8.zip` | 28.8s | ~4 | Spy mission on Johnson. |
+| 🔄 In Progress | `generic/interlude/take_prisoner.ani.gz` | `open-ig-video-06-0.8.zip` | 39.7s | ~6 | Step 1 done (`take_prisoner_original_1996.mp4` exported with HU audio); awaiting Step 2 user notes. |
+| 🔄 In Progress | `generic/interlude/spy_on_johnson.ani.gz` | `open-ig-video-06-0.8.zip` | 28.8s | ~4 | Step 1 done (`spy_on_johnson_original_1996.mp4` exported with HU audio); awaiting Step 2 user notes. |
 | ⏳ Pending | `generic/interlude/retake_prototype.ani.gz` | `open-ig-video-05-0.8.zip` | 58.7s | ~9 | Retaking the stolen prototype ship. |
 | ⏳ Pending | `generic/interlude/deploy_hubble_2.ani.gz` | `open-ig-video-04-0.8.zip` | 1m 13s | ~11 | Deploying Hubble 2 telescope. |
 | ⏳ Pending | `generic/interlude/dream_1.ani.gz` | `open-ig-video-04-0.8.zip` | 16.2s | ~2 | Campaign dream 1. |

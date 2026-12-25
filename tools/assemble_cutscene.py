@@ -45,6 +45,44 @@ def load_mp4_frames(mp4_path: Path, target_count: int, out_w: int, out_h: int):
     return result
 
 
+def typed_text(bgr, f: int, line: dict, fonts):
+    """Draw one line of an old computer terminal: green streak, letters typed behind a block cursor, bright flash, steady glow."""
+    t0, t1 = line["type"]
+    if f < line.get("streak", t0) or any(a <= f < b for a, b in line.get("hide", [])):
+        return bgr
+    h, w = bgr.shape[:2]
+    x, y, size, text = line["x"], line["y"], line["size"], line["text"]
+    green = (0, 230, 0)
+    flash = any(a <= f < b for a, b in line.get("flash", []))
+    font = fonts[flash]
+    ink = np.zeros_like(bgr)
+
+    def width(s):
+        # trailing spaces and dots are measured with a stop letter behind them
+        a, b = (cv2.getTextSize((w, h), t, (0, 0), font, size)[2] for t in (s + "|", "|"))
+        return a - b
+
+    if f < t0:  # streak running from right to left, just above the baseline
+        head = int(x + (w * 0.62) * (t0 - 1 - f) / max(1, t0 - 1 - line["streak"]))
+        for i in range(int(w * 0.35)):
+            if head + i < w:
+                ink[y - size // 4:y - size // 4 + 9, head + i] = np.multiply(green, 1 - i / (w * 0.35))
+        weight, colour = 0.9, green
+    else:
+        n = min(len(text), 1 + int((f - t0) * len(text) / max(1, t1 - t0)))
+        colour = (60, 255, 60) if flash else tuple(line["color"])
+        cv2.putText(ink, text[:n], (x, y), colour, font, size)
+        if line.get("cursor", True) and f < t1 and (f - t0) % 6 < 3:
+            cx = x + width(text[:n]) + 4
+            cv2.rectangle(ink, (cx, y - int(size * 0.72)), (cx + int(size * 0.5), y + int(size * 0.2)), green, -1)
+        weight = (1.0 if flash else 0.85) * min(1.0, (f - t0 + 1) / max(1, line.get("fade", 1)))
+    glow = cv2.GaussianBlur(ink, (0, 0), size / 9)
+    dark = cv2.GaussianBlur(ink.max(2), (0, 0), size / 14)[..., None] / 255.0
+    out = bgr * (1 - 0.55 * weight * np.minimum(1, 1.6 * dark))  # keeps the letters readable on bright walls
+    alpha = ink.max(2, keepdims=True) / 255.0 * weight
+    return np.clip(out * (1 - alpha) + ink * weight + glow * (1.6 if flash else 0.8) * weight, 0, 255).astype(np.uint8)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True, help="Cutscene work directory containing storyboard.json")
@@ -85,7 +123,13 @@ def main() -> int:
             ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), args.jpeg_quality])
             resized_fallback.append(buf.tobytes() if ok else jb)
         orig_jpegs = resized_fallback
+    # Optional per-cutscene text: "typed_text": {"fonts": [<ttf>, <ttf for flashes>], "lines": [{text, x, y, size, color (BGR), streak, type, flash, hide}]}
+    text = board.get("typed_text")
+    fonts = [cv2.FontFace(p) for p in text["fonts"]] if text else []
+    assert all(ft.getName() for ft in fonts), "font file not found"
+
     replaced_shots = 0
+    fade_from, fade = {}, None  # tail of the previous shot, for "dissolve_to_next": [first, last]
     for s in board["shots"]:
         mp4 = work_dir / s["veo_mp4"]
         if not mp4.exists():
@@ -95,11 +139,20 @@ def main() -> int:
         count = end_f - start_f
         print(f"[VEO] {s['id']}: {mp4.name} -> frames {start_f}..{end_f} ({count} frames)", flush=True)
         bgr_frames = load_mp4_frames(mp4, count, out_w, out_h)
+        tail = {}
         for offset, bgr in enumerate(bgr_frames):
+            f = start_f + offset
+            if f in fade_from:
+                bgr = cv2.addWeighted(fade_from[f], (fade[1] - f) / (fade[1] - fade[0]), bgr, (f - fade[0]) / (fade[1] - fade[0]), 0)
+            if s.get("dissolve_to_next") and f >= s["dissolve_to_next"][0]:
+                tail[f] = bgr
+            for line in text["lines"] if text else []:
+                bgr = typed_text(bgr, f, line, fonts)
             ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), args.jpeg_quality])
             if not ok:
                 raise RuntimeError("JPEG encode failed")
-            orig_jpegs[start_f + offset] = buf.tobytes()
+            orig_jpegs[f] = buf.tobytes()
+        fade_from, fade = tail, s.get("dissolve_to_next")
         replaced_shots += 1
 
     if replaced_shots == 0:
@@ -177,6 +230,7 @@ def main() -> int:
                     bio = io.BytesIO(raw)
                     ow, oh, _, _ = struct.unpack("<iiii", bio.read(16))
                     pal = np.zeros((256, 3), dtype=np.uint8)
+                    npal = 0
                     cur = np.zeros((oh, ow, 3), dtype=np.uint8)
                     while True:
                         c = bio.read(1)
@@ -184,12 +238,14 @@ def main() -> int:
                             break
                         if c == b"P":
                             plen = bio.read(1)[0]
+                            npal = max(npal, plen)
                             pb = bio.read(plen * 3)
                             for j in range(plen):
                                 pal[j] = (pb[j * 3 + 2], pb[j * 3 + 1], pb[j * 3])
                         elif c == b"I":
                             idx = np.frombuffer(bio.read(ow * oh), dtype=np.uint8).reshape((oh, ow))
-                            cur = pal[idx]
+                            # Indexes without a palette entry mean "keep the previous frame's pixel"
+                            cur = np.where((idx < npal)[..., None], pal[idx], cur)
                             orig_1996_bgr.append(cv2.resize(cur, (640, 480), interpolation=cv2.INTER_NEAREST))
                     break
 

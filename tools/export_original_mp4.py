@@ -45,18 +45,23 @@ def main() -> int:
                 bio = io.BytesIO(raw)
                 ow, oh, _, fps_milli = struct.unpack("<iiii", bio.read(16))
                 pal = np.zeros((256, 3), dtype=np.uint8)
+                npal = 0
+                cur = np.zeros((oh, ow, 3), dtype=np.uint8)
                 while True:
                     c = bio.read(1)
                     if not c or c == b"X":
                         break
                     if c == b"P":
                         plen = bio.read(1)[0]
+                        npal = max(npal, plen)
                         pb = bio.read(plen * 3)
                         for j in range(plen):
                             pal[j] = (pb[j * 3 + 2], pb[j * 3 + 1], pb[j * 3])
                     elif c == b"I":
                         idx = np.frombuffer(bio.read(ow * oh), dtype=np.uint8).reshape((oh, ow))
-                        frames.append(cv2.resize(pal[idx], (640, 480), interpolation=cv2.INTER_NEAREST))
+                        # Indexes without a palette entry mean "keep the previous frame's pixel"
+                        cur = np.where((idx < npal)[..., None], pal[idx], cur)
+                        frames.append(cv2.resize(cur, (640, 480), interpolation=cv2.INTER_NEAREST))
                 break
 
     if not frames:

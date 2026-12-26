@@ -6,7 +6,6 @@ uniform sampler2D u_atlas;
 uniform vec2 u_screen, u_view, u_texel;
 uniform vec2 u_sun;           // where the shadow of one unit of height falls
 uniform float u_shadows;       // 0 when it is too dark for the sun to throw any
-uniform float u_water;         // the building with moving water
 uniform float u_fx, u_night, u_rain, u_mist, u_flash;
 uniform vec3 u_day;           // the only light when the effects are off
 uniform vec3 u_sunColor, u_skyColor, u_mistColor;
@@ -14,7 +13,15 @@ uniform vec4 u_lamp[LAMPS];
 uniform vec3 u_lampColor[LAMPS];
 uniform vec4 u_rect[HOUSES], u_uv[HOUSES], u_uvLight[HOUSES], u_base[HOUSES];
 uniform vec2 u_right[HOUSES];
-uniform float u_hurt[HOUSES]; // damage: 1 = lost, 1 to 2 = falling down
+uniform float u_hurt[HOUSES]; // damage: 1 = lost, 1 to 2 = falling down, below 0 = how much is not built yet
+// For each patch of the screen the numbers of the buildings that can shade it or be mirrored in it, then of its lamps; 255 ends a list.
+uniform sampler2D u_lists;
+
+int item(int k) {
+    vec2 patch_ = floor(gl_FragCoord.xy / u_screen * vec2(PATCHES_X, PATCHES_Y));
+    vec2 at = vec2(patch_.x * float(NEAR_HOUSES + NEAR_LAMPS) + float(k) + .5, patch_.y + .5);
+    return int(texture2DLod(u_lists, at / vec2(PATCHES_X * (NEAR_HOUSES + NEAR_LAMPS), PATCHES_Y), 0.).a * 255. + .5);
+}
 
 float lum(vec2 uv) {
     return dot(texture2D(u_texture, uv).rgb, vec3(.3, .6, .1));
@@ -30,8 +37,11 @@ float front(int i, float x) {
     return x < b.z ? mix(b.y, b.w, (x - b.x) / (b.z - b.x)) : mix(b.w, u_right[i].y, (x - b.z) / (u_right[i].x - b.z));
 }
 
-/** How high the walls of a lost building still stand at this x. */
+/** How high the walls of a lost or unfinished building stand at this x. */
 float stump(int i, float x) {
+    if (u_hurt[i] < 0.) {
+        return u_rect[i].w * (1. + u_hurt[i]) + 3. * noise(vec2(x / 6., float(i)));
+    }
     float torn = 1. + 46. * pow(noise(vec2(x / 17., float(i) * 3.)), 3.) + 6. * noise(vec2(x / 2.9, 7.));
     return mix(u_rect[i].w, torn, smoothstep(0., 1., u_hurt[i] - 1.));
 }
@@ -44,7 +54,11 @@ float stones(vec2 p) {
 /** How much sun reaches the point at height z above the ground point g. */
 float sunlight(vec2 g, float z, float self) {
     float s = 1.;
-    for (int i = 0; i < HOUSES; i++) {
+    for (int k = 0; k < NEAR_HOUSES; k++) {
+        int i = item(k);
+        if (i > 254) {
+            break;
+        }
         if (abs(float(i) - self) < .5) {
             continue;
         }
@@ -54,7 +68,7 @@ float sunlight(vec2 g, float z, float self) {
             continue;
         }
         vec2 p = g - u_sun * t;
-        if (u_hurt[i] > 1. && z + t > stump(i, p.x)) {
+        if ((u_hurt[i] > 1. || u_hurt[i] < 0.) && z + t > stump(i, p.x)) {
             continue;
         }
         vec2 q = (vec2(p.x, p.y - z - t) - u_rect[i].xy) / u_rect[i].zw;
@@ -63,9 +77,9 @@ float sunlight(vec2 g, float z, float self) {
             continue;
         }
         float a = 0.;
-        for (int k = 0; k < 8; k++) {
-            float w = float(k) * .785 + .4;
-            vec2 o = q + vec2(cos(w), sin(w)) * soft * (mod(float(k), 2.) * .55 + .45);
+        for (int j = 0; j < 8; j++) {
+            float w = float(j) * .785 + .4;
+            vec2 o = q + vec2(cos(w), sin(w)) * soft * (mod(float(j), 2.) * .55 + .45);
             if (o.x > 0. && o.y > 0. && o.x < 1. && o.y < 1.) {
                 a += texture2DLod(u_atlas, u_uv[i].xy + o * u_uv[i].zw, 2.).a;
             }
@@ -79,14 +93,18 @@ float sunlight(vec2 g, float z, float self) {
 vec4 mirror(vec2 p, vec3 day) {
     float best = 1e6;
     vec4 r = vec4(0.);
-    for (int i = 0; i < HOUSES; i++) {
+    for (int n = 0; n < NEAR_HOUSES; n++) {
+        int i = item(n);
+        if (i > 254) {
+            break;
+        }
         if (p.x <= u_base[i].x || p.x >= u_right[i].x) {
             continue;
         }
         float y = front(i, p.x);
         float d = p.y - y;
         vec2 q = (vec2(p.x, y - d) - u_rect[i].xy) / u_rect[i].zw;
-        if (d > 0. && d < best && q.y > 0. && !(u_hurt[i] > 1. && d > stump(i, p.x))) {
+        if (d > 0. && d < best && q.y > 0. && !((u_hurt[i] > 1. || u_hurt[i] < 0.) && d > stump(i, p.x))) {
             best = d;
             vec4 c = texture2DLod(u_atlas, u_uv[i].xy + q * u_uv[i].zw, 2.);
             vec3 light = vec3(0.);
@@ -96,7 +114,7 @@ vec4 mirror(vec2 p, vec3 day) {
                     light += texture2DLod(u_atlas, u_uvLight[i].xy + vec2(q.x, y2) * u_uvLight[i].zw, 2.).rgb;
                 }
             }
-            r = vec4(c.rgb * day + light * u_night * 1.7 * max(0., 1. - 1.5 * u_hurt[i]), c.a) * exp(-d / 130.);
+            r = vec4(c.rgb * day + light * u_night * 1.7 * max(0., 1. - 1.5 * abs(u_hurt[i])), c.a) * exp(-d / 130.);
         }
     }
     return r;
@@ -150,7 +168,7 @@ void main() {
         }
     } else {
         c = texture2D(u_texture, v_uv);
-        if (abs(self - u_water) < .5 && c.b > c.r + .16 && c.b > c.g * .98) {
+        if (kind == 2. && v_color.b < .5 && c.b > c.r + .16 && c.b > c.g * .98) {
             // the painted waterfall runs down and glitters
             vec2 p = v_pos * vec2(.5, .3) - vec2(0., u_time * 3.2);
             vec2 push = vec2(noise(p) - .5, noise(p + 40.) - .5);
@@ -195,6 +213,9 @@ void main() {
             ember = vec3(1.5, .38, .06) * (rubble ? glow * 1.3 : edge * .28) * (.35 + .65 * u_night);
         }
     }
+    if (kind > 1.5 && kind < 2.5 && u_hurt[int(self)] < 0. && front(int(self), v_pos.x) - v_pos.y > stump(int(self), v_pos.x)) {
+        discard; // not built yet
+    }
     if (kind > 3.5) {
         c.rgb *= v_color.b; // burnt out
         c *= v_color.a;
@@ -206,6 +227,8 @@ void main() {
         gl_FragColor = vec4(c.rgb * u_day, c.a);
         return;
     }
+    // snow, pale sand and silver walls would burn out in the sun
+    c.rgb *= 1. - (kind < .5 ? .34 : .18) * smoothstep(.5, .85, dot(c.rgb, vec3(.3, .6, .1)));
     if (kind < .5 || kind == 3.) {
         // big soft patches, so the ground does not look like one repeated tile
         float big = fbm(v_pos / vec2(260., 150.));
@@ -254,9 +277,10 @@ void main() {
     vec3 light = u_sunColor * sun + (u_skyColor * (1. - .25 * u_rain) + u_flash) * (1. - .6 * corner);
     vec3 lamps = vec3(0.);
     vec3 shine = vec3(0.);
-    for (int i = 0; i < LAMPS; i++) {
-        if (u_lamp[i].w <= 0.) {
-            continue;
+    for (int k = 0; k < NEAR_LAMPS; k++) {
+        int i = item(NEAR_HOUSES + k);
+        if (i > 254) {
+            break;
         }
         vec2 d = (wall - u_lamp[i].xy) * vec2(1., 2.);
         float f = max(0., 1. - (dot(d, d) + up * up * .55) / (u_lamp[i].z * u_lamp[i].z));

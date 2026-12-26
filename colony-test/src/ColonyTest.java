@@ -13,9 +13,7 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
-import com.badlogic.gdx.graphics.g2d.PixmapPacker;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.graphics.glutils.GLFrameBuffer;
@@ -31,6 +29,7 @@ import hu.openig.model.Building;
 import hu.openig.model.SurfaceEntity;
 import hu.openig.model.SurfaceFeature;
 import hu.openig.model.Tile;
+import hu.openig.utils.XElement;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -43,11 +42,14 @@ public class ColonyTest extends ApplicationAdapter {
     /** Seconds for a whole day. */
     static final float DAY = 90;
 
-    static final int HOUSES = Colony.BUILDINGS.length;
+    /** The most buildings and lamps of one colony; lit.frag keeps their data in uniforms, of which there are 1024. */
+    static final int HOUSES = 64, LAMPS = 200;
+    /** lit.frag looks only at the buildings and lamps near its patch of the screen. */
+    static final int PATCHES_X = 40, PATCHES_Y = 24, NEAR_HOUSES = 24, NEAR_LAMPS = 24, NEAR = NEAR_HOUSES + NEAR_LAMPS;
     /** The headlights of the tanks and the lights of a battle come first. */
     static final int MOVING = Colony.DEFENDERS + Colony.ATTACKERS.length + Effects.LIGHTS;
-    /** These and the street lamps; known after load(). */
-    static int lamps = MOVING;
+    /** These and the street lamps. */
+    int lamps;
     /** Headlights first, then street lamps. */
     static final float[][] LAMP_COLORS = { { 1, .95f, .8f }, { 1, .68f, .32f }, { .30f, .85f, 1 }, { 1, .62f, .28f }, { 1, .78f, .45f }, { .55f, .55f, 1 } };
     /** Ships that pass: picture, scale, height, picture column (64 for a full turn), speed, distance to the middle, delay. */
@@ -56,7 +58,7 @@ public class ColonyTest extends ApplicationAdapter {
         { "fighters/fighter_1_rotate", 1.5f, 150f, 4, 210f, 60f, 800f },
         { "fighters/fighter_1_rotate", 1.5f, 150f, 4, 210f, 120f, 730f },
     };
-    /** Steam: building, place in its picture, size. */
+    /** Steam of human buildings: building, place in its picture, size. */
     static final Object[][] STEAM = { { "NuclearPlant", .60f, .30f, 20f }, { "FusionPlant", .27f, .17f, 14f } };
 
     /** One flat piece of ground or road. */
@@ -76,6 +78,7 @@ public class ColonyTest extends ApplicationAdapter {
         float[] corners;
         boolean building;
         int number;
+        boolean water;
         /** The highest point of the picture, from its left edge. */
         float topX;
         /** Places in its picture where it can burn. */
@@ -85,7 +88,11 @@ public class ColonyTest extends ApplicationAdapter {
 
     final File shots;
     Colony colony;
-    TextureAtlas atlas;
+    /** All pictures of this colony in one texture, and where each one is. */
+    FrameBuffer atlas;
+    /** How much of its height is used. */
+    int needed;
+    final Map<String, TextureRegion> regions = new java.util.HashMap<>();
     SpriteBatch batch;
     ShapeRenderer shapes;
     ShaderProgram lit, glow, blur, bright, film, fire;
@@ -105,18 +112,23 @@ public class ColonyTest extends ApplicationAdapter {
     float fx = 1;
     float rain, rainTarget;
     float seconds;
-    float left = 1e9f, top = 1e9f, east = -1e9f, bottom = -1e9f;
+    float left, top, east, bottom;
+    /** The middle of the city. */
+    float middleX, middleY;
     BitmapFont font;
     final OrthographicCamera cam = new OrthographicCamera();
     final OrthographicCamera hud = new OrthographicCamera();
     final List<Cell> cells = new ArrayList<>();
     final List<Block> blocks = new ArrayList<>();
     TextureRegion white;
-    float[] lamp, color;
+    final float[] lamp = new float[LAMPS * 4], color = new float[LAMPS * 3];
+    Pixmap near;
+    Texture lists;
+    /** The longest lists so far, for the check. */
+    int mostHouses, mostLamps;
     final List<Post> posts = new ArrayList<>();
     TextureRegion post;
     final TextureRegion[] smoke = new TextureRegion[3];
-    int water;
     /** By side and direction. */
     TextureRegion[][] tankImages;
     final Effects effects = new Effects(this);
@@ -129,19 +141,55 @@ public class ColonyTest extends ApplicationAdapter {
     float time = .45f;
     boolean timeRuns = true;
 
-    ColonyTest(File shots) {
+    /** The saved game whose planets can be chosen; 0 is the newest. */
+    int save;
+    List<File> saves = List.of();
+    List<XElement> planets = List.of();
+    boolean choosing;
+    /** A line for the player, for example why something could not be opened. */
+    String note = "";
+    /** What to load after the next picture, so that the word "Loading" can be seen. */
+    XElement next;
+    /** Pictures until it is loaded. */
+    int loading;
+    boolean tour;
+
+    ColonyTest(File shots, boolean tour) {
         this.shots = shots;
+        this.tour = tour;
+    }
+
+    /** Reads the list of planets from the n-th newest saved game. */
+    void readSave(int n) {
+        try {
+            saves = Colony.saves();
+            save = MathUtils.clamp(n, 0, Math.max(0, saves.size() - 1));
+            planets = saves.isEmpty() ? List.of() : Colony.planets(saves.get(save));
+            note = saves.isEmpty() ? "No saved games found in " + Colony.SAVES : "";
+        } catch (Exception ex) {
+            planets = List.of();
+            note = "This saved game can't be read: " + ex.getMessage();
+        }
+    }
+
+    /** Opens a planet of the saved game, or the showcase city for null. */
+    void openPlanet(XElement planet) {
+        try {
+            Colony c = planet == null ? new Colony() : new Colony(planet);
+            note = "";
+            open(c);
+        } catch (Exception ex) {
+            if (colony == null || atlas == null || cells.isEmpty()) {
+                throw new IllegalStateException(ex); // nothing left that could be shown
+            }
+            note = "This planet can't be opened: " + ex.getMessage();
+        }
     }
 
     @Override
     public void create() {
-        try {
-            colony = new Colony("earth", 1);
-            load();
-            colony.show = effects;
-        } catch (Exception ex) {
-            throw new IllegalStateException(ex);
-        }
+        readSave(0);
+        openPlanet(null);
         batch = new SpriteBatch(4000);
         batch.setBlendFunction(GL20.GL_ONE, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes = new ShapeRenderer();
@@ -161,19 +209,41 @@ public class ColonyTest extends ApplicationAdapter {
         film = shader("final");
         fire = shader("fire");
         font = new BitmapFont();
-        Building hub = colony.surface.buildings.iterable().iterator().next();
-        cam.position.set(px(hub.location.x + 4, hub.location.y - 4), py(hub.location.x + 4, hub.location.y - 4), 0);
+        near = new Pixmap(PATCHES_X * NEAR, PATCHES_Y, Pixmap.Format.Alpha);
+        lists = new Texture(near); // nearest dot, no mixing
         Gdx.input.setInputProcessor(new Controls());
         if (shots != null) {
-            colony.tanks.get(0).goTo(road(0));
-            colony.tanks.get(1).goTo(road(60));
             timeRuns = false;
         }
+        if (tour) {
+            Gdx.graphics.setVSync(false);
+            Gdx.graphics.setForegroundFPS(0);
+        } else if (shots != null) {
+            colony.tanks.get(0).goTo(road(0));
+            colony.tanks.get(1).goTo(road(60));
+        }
+    }
+
+    /** Shows this colony instead of the last one. */
+    void open(Colony next) {
+        for (java.util.Collection<?> c : List.of(cells, blocks, posts, cars, ships, regions.keySet())) {
+            c.clear();
+        }
+        left = top = 1e9f;
+        east = bottom = -1e9f;
+        selected = 0;
+        all = false;
+        colony = next;
+        effects.reset();
+        load();
+        colony.show = effects;
+        cam.position.set(middleX, middleY, 0);
     }
 
     static ShaderProgram shader(String name) {
         ShaderProgram p = new ShaderProgram(Gdx.files.classpath("quad.vert").readString(), Gdx.files.classpath("noise.glsl").readString()
-            + "#define HOUSES " + HOUSES + "\n#define LAMPS " + lamps + "\n" + Gdx.files.classpath(name + ".frag").readString());
+            + "#define HOUSES " + HOUSES + "\n#define LAMPS " + LAMPS + "\n#define PATCHES_X " + PATCHES_X + "\n#define PATCHES_Y " + PATCHES_Y
+            + "\n#define NEAR_HOUSES " + NEAR_HOUSES + "\n#define NEAR_LAMPS " + NEAR_LAMPS + "\n" + Gdx.files.classpath(name + ".frag").readString());
         if (!p.isCompiled()) {
             throw new IllegalStateException(name + ": " + p.getLog());
         }
@@ -183,6 +253,7 @@ public class ColonyTest extends ApplicationAdapter {
     /** A street lamp on the pavement in front of a building. */
     static class Post {
         float x, y, radius;
+        int slot;
         float[] color;
     }
 
@@ -286,7 +357,7 @@ public class ColonyTest extends ApplicationAdapter {
         final float delay;
 
         Ship(String name, float scale, float height, int column, float speed, float offset, float delay) {
-            TextureRegion r = atlas.findRegion("ship_" + new File(name).getName() + column);
+            TextureRegion r = regions.get("ship_" + new File(name).getName() + column);
             image = new TextureRegion(r);
             image.flip(false, true);
             size = r.getRegionWidth() / 4f * scale;
@@ -294,9 +365,8 @@ public class ColonyTest extends ApplicationAdapter {
             this.speed = speed;
             this.delay = delay;
             angle = column * 360f / 64;
-            Block hub = blocks.stream().filter(b -> b.building && b.number == 0).findFirst().get();
-            startX = hub.x + hub.w / 2 - MathUtils.sinDeg(angle) * offset - MathUtils.cosDeg(angle) * length / 2;
-            startY = hub.y + hub.h / 2 + MathUtils.cosDeg(angle) * offset - MathUtils.sinDeg(angle) * length / 2 + height;
+            startX = middleX - MathUtils.sinDeg(angle) * offset - MathUtils.cosDeg(angle) * length / 2;
+            startY = middleY + MathUtils.cosDeg(angle) * offset - MathUtils.sinDeg(angle) * length / 2 + height;
         }
 
         float way(float seconds) {
@@ -334,17 +404,8 @@ public class ColonyTest extends ApplicationAdapter {
 
     // ---- pictures ----
 
-    /** Packs all pictures of this colony into a few big textures; the copies in main memory are dropped. */
-    void load() {
-        if (!new File("details/lamp.png").exists()) {
-            throw new IllegalStateException("Run make_details.py first, see its first lines");
-        }
-        PixmapPacker packer = new PixmapPacker(8192, 3456, Pixmap.Format.RGBA8888, 4, false, new PixmapPacker.SkylineStrategy());
-        Pixmap dot = new Pixmap(4, 4, Pixmap.Format.RGBA8888);
-        dot.setColor(Color.WHITE);
-        dot.fill();
-        packer.pack("white", dot);
-        dot.dispose();
+    /** The name and file of every picture that a colony needs. */
+    static Map<String, File> files(Colony colony, String[] tankPictures) {
         Map<String, File> files = new java.util.HashMap<>();
         List<SurfaceEntity> all = new ArrayList<>(colony.surface.basemap.values());
         all.addAll(colony.surface.buildingmap.values());
@@ -357,47 +418,28 @@ public class ColonyTest extends ApplicationAdapter {
         for (File f : new File("details").listFiles((d, n) -> n.matches("(car|smoke|ship_|lamp).*"))) {
             files.put(f.getName().replace(".png", ""), f);
         }
-        String[] tankPictures = { colony.medium.get("normal"), colony.medium.get("alternative") };
-        for (String t : tankPictures) {
-            files.put(t, new File("details/tank_" + new File(t).getName() + ".png"));
+        if (!colony.tanks.isEmpty()) {
+            for (String t : tankPictures) {
+                files.put(t, new File("details/tank_" + new File(t).getName() + ".png"));
+            }
         }
-        Map<String, Integer> heights = new java.util.HashMap<>();
-        files.forEach((name, f) -> heights.put(name, height(f)));
-        List<String> names = new ArrayList<>(files.keySet());
-        names.sort((a, b) -> heights.get(b) - heights.get(a)); // high ones first, or they do not fit
+        return files;
+    }
+
+    /** Puts all pictures of this colony into one texture; no copies stay in main memory. */
+    void load() {
+        if (!new File("details/lamp.png").exists()) {
+            throw new IllegalStateException("Run make_details.py first, see its first lines");
+        }
+        String[] tankPictures = { colony.medium.get("normal"), colony.medium.get("alternative") };
+        Map<String, File> files = files(colony, tankPictures);
         Map<String, Float> tops = new java.util.HashMap<>();
         Map<String, List<float[]>> solids = new java.util.HashMap<>();
-        for (String name : names) {
-            Pixmap image = new Pixmap(new FileHandle(files.get(name)));
-            if (!name.endsWith("L")) { // light pictures are multiplied already
-                image = multiplied(image);
-                tops.put(name, top(image));
-                solids.put(name, solid(image));
-            }
-            pack(packer, name, image);
-        }
-        Pixmap soft = new Pixmap(64, 64, Pixmap.Format.RGBA8888);
-        soft.setBlending(Pixmap.Blending.None);
-        for (int i = 0; i < 64 * 64; i++) {
-            float d = 1 - Math.min(1, (float) Math.hypot(i % 64 - 31.5, i / 64 - 31.5) / 31.5f);
-            float a = d * d * (3 - 2 * d);
-            soft.setColor(a, a, a, a);
-            soft.drawPixel(i % 64, i / 64);
-        }
-        pack(packer, "puff", soft);
-        if (packer.getPages().size != 1) {
-            throw new IllegalStateException("lit.frag needs all pictures in one texture");
-        }
-        PixmapPacker.Page page = packer.getPages().first();
-        atlasTexture = drawn(page.getPixmap());
-        atlas = new TextureAtlas();
-        for (com.badlogic.gdx.utils.ObjectMap.Entry<String, PixmapPacker.PixmapPackerRectangle> e : page.getRects()) {
-            atlas.addRegion(e.key, atlasTexture, e.value.getX(), e.value.getY(), e.value.getWidth(), e.value.getHeight());
-        }
-        puff = atlas.findRegion("puff");
-        white = atlas.findRegion("white");
+        fill(files, tops, solids);
+        puff = regions.get("puff");
+        white = regions.get("white");
         for (int i = 0; i < carImages.length; i++) {
-            TextureRegion r = atlas.findRegion("car" + i);
+            TextureRegion r = regions.get("car" + i);
             for (int k = 0; k < 32; k++) {
                 carImages[i][k] = new TextureRegion(r, k % 8 * 96, k / 8 * 96, 96, 96);
                 carImages[i][k].flip(false, true);
@@ -408,8 +450,8 @@ public class ColonyTest extends ApplicationAdapter {
             smoke[i] = region("smoke" + i);
         }
         tankImages = new TextureRegion[2][Colony.TANK_ANGLES];
-        for (int i = 0; i < tankImages.length; i++) {
-            TextureRegion r = atlas.findRegion(tankPictures[i]);
+        for (int i = 0; i < tankImages.length && !colony.tanks.isEmpty(); i++) {
+            TextureRegion r = regions.get(tankPictures[i]);
             int w = r.getRegionWidth() / Colony.TANK_ANGLES;
             for (int k = 0; k < Colony.TANK_ANGLES; k++) {
                 tankImages[i][k] = new TextureRegion(r, k * w, 0, w, r.getRegionHeight());
@@ -422,20 +464,25 @@ public class ColonyTest extends ApplicationAdapter {
         for (SurfaceFeature f : colony.surface.features) {
             blocks.add(block(f.tile, f.location));
         }
-        int number = 0;
-        for (Building b : colony.surface.buildings.iterable()) {
+        if (colony.houses.size() > HOUSES) {
+            throw new IllegalStateException(colony.name + " has more than " + HOUSES + " buildings");
+        }
+        middleX = middleY = 0;
+        for (Building b : colony.houses) {
             Block k = block(b.tileset.normal, b.location);
             k.building = true;
-            k.number = number++;
+            k.number = colony.houses.indexOf(b);
             houses[k.number] = k;
             k.solid = solids.get(key(b.tileset.normal));
             k.topX = tops.get(key(b.tileset.normal)) * k.w;
+            boolean human = b.race.equals(Colony.TECH);
+            k.water = human && b.type.id.equals("Park");
             for (Object[] st : STEAM) {
-                if (st[0].equals(b.type.id)) {
+                if (human && st[0].equals(b.type.id)) {
                     k.steam.add(new float[] { (float) st[1], (float) st[2], (float) st[3] });
                 }
             }
-            k.light = region(key(b.tileset.normal) + "L");
+            k.light = b.enabled && b.buildProgress >= b.type.hitpoints ? region(key(b.tileset.normal) + "L") : null;
             blocks.add(k);
             int n = k.number;
             System.arraycopy(new float[] { k.x, k.y, k.w, k.h }, 0, rect, n * 4, 4);
@@ -443,6 +490,8 @@ public class ColonyTest extends ApplicationAdapter {
             place(k.light == null ? new TextureRegion(puff, 0, 0, 1, 1) : k.light, uvLight, n);
             System.arraycopy(new float[] { k.corners[0], k.corners[1], k.corners[6], k.corners[7] }, 0, base, n * 4, 4);
             System.arraycopy(k.corners, 4, right, n * 2, 2);
+            middleX += (k.corners[0] + k.corners[4]) / 2 / colony.houses.size();
+            middleY += (k.corners[3] + k.corners[7]) / 2 / colony.houses.size();
         }
         sortBlocks();
         for (Block b : blocks) {
@@ -450,11 +499,14 @@ public class ColonyTest extends ApplicationAdapter {
                 posts(b);
             }
         }
-        lamps += posts.size();
-        lamp = new float[lamps * 4];
-        color = new float[lamps * 3];
-        water = Arrays.asList(Colony.BUILDINGS).indexOf("Park");
-        for (int i = 0; i < 22; i++) {
+        // shortcut: lamps above the limit are left out, put them into a texture when a city needs more
+        posts.subList(Math.min(posts.size(), LAMPS - MOVING), posts.size()).clear();
+        for (Post p : posts) {
+            p.slot = slot(p.x, p.y);
+        }
+        lamps = MOVING + posts.size();
+        long roads = colony.surface.buildingmap.keySet().stream().filter(colony::isRoad).count();
+        for (int i = 0; i < Math.min(22, roads / 8); i++) {
             cars.add(new Car(road(i * 37)));
         }
         for (Object[] f : SHIPS) {
@@ -462,37 +514,130 @@ public class ColonyTest extends ApplicationAdapter {
         }
     }
 
-    /** A texture of this picture. It is drawn strip by strip, because the driver keeps two more copies of whatever is uploaded. */
-    static Texture drawn(Pixmap picture) {
-        int w = picture.getWidth();
-        int h = picture.getHeight();
-        int rows = 256;
-        GLFrameBuffer.FrameBufferBuilder b = new GLFrameBuffer.FrameBufferBuilder(w, h);
-        b.addColorTextureAttachment(GL20.GL_RGBA, GL20.GL_RGBA, GL20.GL_UNSIGNED_BYTE);
-        FrameBuffer to = b.build(); // never disposed: it owns the texture
-        Texture strip = new Texture(w, rows, Pixmap.Format.RGBA8888);
-        SpriteBatch copy = new SpriteBatch(1);
-        copy.disableBlending();
-        copy.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
-        to.begin();
-        for (int y = 0; y < h; y += rows) {
-            java.nio.ByteBuffer part = picture.getPixels().duplicate();
-            part.position(y * w * 4);
-            strip.bind();
-            Gdx.gl.glTexSubImage2D(GL20.GL_TEXTURE_2D, 0, 0, 0, w, Math.min(rows, h - y), GL20.GL_RGBA, GL20.GL_UNSIGNED_BYTE, part.slice());
-            copy.begin();
-            copy.draw(strip, 0, y, w, rows, 0, 0, 1, 1);
-            copy.end();
+    /** The atlas is made once and used again for each planet: the driver gives old ones back much too late. */
+    static final int ATLAS = 8192, ATLAS_HEIGHT = 3776, GAP = 4;
+
+    /** Draws all pictures into the atlas, strip by strip, because the driver keeps two more copies of whatever is uploaded. */
+    void fill(Map<String, File> files, Map<String, Float> tops, Map<String, List<float[]>> solids) {
+        Map<String, int[]> places = new java.util.HashMap<>();
+        needed = arrange(files, places);
+        if (atlas == null) {
+            GLFrameBuffer.FrameBufferBuilder b = new GLFrameBuffer.FrameBufferBuilder(ATLAS, ATLAS_HEIGHT);
+            b.addColorTextureAttachment(GL20.GL_RGBA, GL20.GL_RGBA, GL20.GL_UNSIGNED_BYTE);
+            atlas = b.build();
+            atlasTexture = atlas.getColorBufferTexture();
         }
-        to.end();
+        int rows = 256;
+        int wide = 4096;
+        Texture strip = new Texture(wide, rows, Pixmap.Format.RGBA8888);
+        strip.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        SpriteBatch copy = new SpriteBatch(1);
+        copy.getProjectionMatrix().setToOrtho2D(0, 0, ATLAS, ATLAS_HEIGHT);
+        atlas.begin();
+        clear();
+        for (String name : places.keySet()) {
+            Pixmap p = picture(name, files.get(name));
+            int w = p.getWidth();
+            int h = p.getHeight();
+            int[] at = places.get(name);
+            if (colony.houses.stream().anyMatch(k -> key(k.tileset.normal).equals(name))) {
+                tops.put(name, top(p));
+                solids.put(name, solid(p));
+            }
+            // multiply the colours with alpha: the clear parts still hold white or old colours; light pictures and our own are done already
+            boolean ready = name.endsWith("L") || !files.containsKey(name);
+            copy.setBlendFunctionSeparate(ready ? GL20.GL_ONE : GL20.GL_SRC_ALPHA, GL20.GL_ZERO, GL20.GL_ONE, GL20.GL_ZERO);
+            for (int y = 0; y < h; y += rows) {
+                int n = Math.min(rows, h - y);
+                java.nio.ByteBuffer part = p.getPixels().duplicate();
+                part.position(y * w * 4);
+                strip.bind();
+                Gdx.gl.glTexSubImage2D(GL20.GL_TEXTURE_2D, 0, 0, 0, w, n, GL20.GL_RGBA, GL20.GL_UNSIGNED_BYTE, part.slice());
+                copy.begin();
+                copy.draw(strip, at[0], at[1] + (float) y * at[3] / h, at[2], (float) n * at[3] / h, 0, 0, (float) w / wide, (float) n / rows);
+                copy.end();
+            }
+            regions.put(name, new TextureRegion(atlasTexture, at[0], at[1], at[2], at[3]));
+            p.dispose();
+        }
+        atlas.end();
         copy.dispose();
         strip.dispose();
-        picture.dispose();
-        Texture t = to.getColorBufferTexture();
-        t.bind();
+        atlasTexture.bind();
         Gdx.gl.glGenerateMipmap(GL20.GL_TEXTURE_2D);
-        t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
-        return t;
+        atlasTexture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
+    }
+
+    /** Finds a place for each picture, the highest first, always where it can lie lowest. Returns the height that is needed. */
+    static int arrange(Map<String, File> files, Map<String, int[]> places) {
+        // the few planets with too much landscape get their big pictures a little smaller
+        for (float scale = 1; scale > .4f; scale *= .95f) {
+            int height = arrange(files, places, scale);
+            if (height <= ATLAS_HEIGHT) {
+                return height;
+            }
+        }
+        throw new IllegalStateException("lit.frag needs all pictures in one texture");
+    }
+
+    static int arrange(Map<String, File> files, Map<String, int[]> places, float scale) {
+        Map<String, int[]> sizes = new java.util.HashMap<>();
+        files.forEach((name, f) -> {
+            int[] size = Colony.size(f);
+            if (name.matches("t\\d+L?") && size[0] > 240) { // only buildings and landscape; roads and the rest are used by their size
+                size = new int[] { Math.round(size[0] * scale), Math.round(size[1] * scale) };
+            }
+            sizes.put(name, size);
+        });
+        sizes.put("white", new int[] { 4, 4 });
+        sizes.put("puff", new int[] { 64, 64 });
+        int step = 8;
+        int[] skyline = new int[ATLAS / step];
+        List<String> names = new ArrayList<>(sizes.keySet());
+        names.sort((a, b) -> sizes.get(b)[1] - sizes.get(a)[1]);
+        for (String name : names) {
+            int n = (sizes.get(name)[0] + GAP + step - 1) / step;
+            int best = -1;
+            int low = Integer.MAX_VALUE;
+            for (int i = 0; i + n <= skyline.length; i++) {
+                int y = 0;
+                for (int k = i; k < i + n && y < low; k++) {
+                    y = Math.max(y, skyline[k]);
+                }
+                if (y < low) {
+                    low = y;
+                    best = i;
+                }
+            }
+            places.put(name, new int[] { best * step, low, sizes.get(name)[0], sizes.get(name)[1] });
+            Arrays.fill(skyline, best, best + n, low + sizes.get(name)[1] + GAP);
+        }
+        return Arrays.stream(skyline).max().getAsInt();
+    }
+
+    /** A picture from its file, or one of our own: a white dot and a soft round spot. */
+    static Pixmap picture(String name, File f) {
+        if (f != null) {
+            Pixmap p = new Pixmap(new FileHandle(f));
+            if (p.getFormat() != Pixmap.Format.RGBA8888) {
+                Pixmap q = new Pixmap(p.getWidth(), p.getHeight(), Pixmap.Format.RGBA8888);
+                q.setBlending(Pixmap.Blending.None);
+                q.drawPixmap(p, 0, 0);
+                p.dispose();
+                return q;
+            }
+            return p;
+        }
+        int n = name.equals("white") ? 4 : 64;
+        Pixmap p = new Pixmap(n, n, Pixmap.Format.RGBA8888);
+        p.setBlending(Pixmap.Blending.None);
+        for (int i = 0; i < n * n; i++) {
+            float d = 1 - Math.min(1, (float) Math.hypot(i % n - 31.5, i / n - 31.5) / 31.5f);
+            float a = n == 4 ? 1 : d * d * (3 - 2 * d);
+            p.setColor(a, a, a, a);
+            p.drawPixel(i % n, i / n);
+        }
+        return p;
     }
 
     /** Left, top, width and height of a picture in the atlas. */
@@ -524,47 +669,17 @@ public class ColonyTest extends ApplicationAdapter {
         return found;
     }
 
-    /** The height of a PNG picture, from its first bytes. */
-    static int height(File png) {
-        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(png))) {
-            in.skipBytes(20);
-            return in.readInt();
-        } catch (java.io.IOException ex) {
-            throw new IllegalStateException(png + ": " + ex.getMessage(), ex);
-        }
-    }
-
-    static void pack(PixmapPacker packer, String name, Pixmap p) {
-        packer.pack(name, p);
-        p.dispose();
-    }
-
     static String key(Tile t) {
         return "t" + System.identityHashCode(t);
     }
 
     TextureRegion region(String name) {
-        TextureRegion r = atlas.findRegion(name);
+        TextureRegion r = regions.get(name);
         if (r != null) {
             r = new TextureRegion(r);
             r.flip(false, true);
         }
         return r;
-    }
-
-    /** Multiply the colors with alpha: the clear parts of the pictures still hold white or old colors. */
-    static Pixmap multiplied(Pixmap src) {
-        Pixmap p = new Pixmap(src.getWidth(), src.getHeight(), Pixmap.Format.RGBA8888);
-        p.setBlending(Pixmap.Blending.None);
-        for (int y = 0; y < p.getHeight(); y++) {
-            for (int x = 0; x < p.getWidth(); x++) {
-                int c = src.getPixel(x, y);
-                int a = c & 0xFF;
-                p.drawPixel(x, y, (c >>> 24) * a / 255 << 24 | (c >>> 16 & 0xFF) * a / 255 << 16 | (c >>> 8 & 0xFF) * a / 255 << 8 | a);
-            }
-        }
-        src.dispose();
-        return p;
     }
 
     /** All flat pieces of the map. They are drawn a little bigger, so that no gap shows between them. */
@@ -577,14 +692,15 @@ public class ColonyTest extends ApplicationAdapter {
                 }
             } else if (t.width == 1 && t.height == 1) {
                 Cell c = new Cell();
-                c.road = map == colony.surface.buildingmap;
+                boolean street = map == colony.surface.buildingmap;
+                c.road = street || t == colony.pavement;
                 c.image = region(key(t));
                 c.light = region(key(t) + "L");
                 c.w = t.imageWidth + 2.6f;
                 c.h = t.imageHeight + 1.6f;
                 c.x = px(e.getKey().x, e.getKey().y) - .3f;
                 c.y = py(e.getKey().x, e.getKey().y) + 27.8f - c.h;
-                if (c.road) { // drawn by make_details.py, a hair larger than the cell on every side
+                if (street && c.image.getRegionWidth() == 240) { // drawn by make_details.py, a hair larger than the cell on every side
                     c.x = px(e.getKey().x, e.getKey().y) - 1;
                     c.y = py(e.getKey().x, e.getKey().y) - 1;
                     c.w = 60;
@@ -600,7 +716,7 @@ public class ColonyTest extends ApplicationAdapter {
         return t.width == 1 && t.height == 1 && t.imageHeight > 30;
     }
 
-    /** Ground beyond the map border and below the big pieces of landscape, so no black edge shows. */
+    /** Ground beyond the map border and below pavement and big pieces of landscape, so no black edge shows. */
     void addBorder() {
         Map<Location, SurfaceEntity> map = colony.surface.basemap;
         for (Location l : map.keySet()) {
@@ -617,7 +733,7 @@ public class ColonyTest extends ApplicationAdapter {
                 Location l = Location.of(x, y);
                 float sx = px(x, y);
                 float sy = py(x, y);
-                if ((map.containsKey(l) && map.get(l).tile.width * map.get(l).tile.height == 1 && !tall(map.get(l).tile)) || sx < left - 700 || sx > east + 700 || sy < top - 500 || sy > bottom + 500) {
+                if ((map.containsKey(l) && map.get(l).tile.width * map.get(l).tile.height == 1 && !tall(map.get(l).tile) && map.get(l).tile != colony.pavement) || sx < left - 700 || sx > east + 700 || sy < top - 500 || sy > bottom + 500) {
                     continue;
                 }
                 for (float k = map.containsKey(l) ? .99f : .97f; k > 0 && !more.containsKey(l); k -= .02f) {
@@ -625,7 +741,7 @@ public class ColonyTest extends ApplicationAdapter {
                     float wy = my + (sy - my) * k;
                     double ty = -(30 * wy + 12 * wx) / 786f;
                     SurfaceEntity se = map.get(Location.of((int) Math.round((wx + 28 * ty) / 30), (int) Math.round(ty)));
-                    if (se != null && se.tile.width == 1 && se.tile.height == 1 && se.tile.imageHeight <= 28) {
+                    if (se != null && se.tile.width == 1 && se.tile.height == 1 && se.tile.imageHeight <= 28 && se.tile != colony.pavement) {
                         more.put(l, se);
                     }
                 }
@@ -713,6 +829,9 @@ public class ColonyTest extends ApplicationAdapter {
 
     @Override
     public void render() {
+        if (loading > 0 && --loading == 0) {
+            openPlanet(next);
+        }
         float dt = Math.min(.1f, Gdx.graphics.getDeltaTime());
         if (timeRuns) {
             time = (time + dt / DAY) % 1;
@@ -731,7 +850,9 @@ public class ColonyTest extends ApplicationAdapter {
         cam.position.x = MathUtils.clamp(cam.position.x, left + halfW, east - halfW);
         cam.position.y = MathUtils.clamp(cam.position.y, top + halfH, bottom - halfH);
         cam.zoom += (zoomTarget - cam.zoom) * Math.min(1, dt * 10);
-        if (shots != null) {
+        if (tour) {
+            tour();
+        } else if (shots != null) {
             script();
         }
         draw();
@@ -780,19 +901,22 @@ public class ColonyTest extends ApplicationAdapter {
         clear();
         batch.setShader(lit);
         batch.begin();
+        lamps(night);
+        lists.bind(4); // first: writing the lists needs the texture in the active unit
+        lists(s * (1 - rain * .5f) > .02f);
         shadow.getColorBufferTexture().bind(1);
         atlasTexture.bind(2);
         Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
         lit.setUniformi("u_shadow", 1);
         lit.setUniformi("u_atlas", 2);
         lit.setUniformi("u_noise", 3);
+        lit.setUniformi("u_lists", 4);
         lit.setUniformf("u_screen", scene.getWidth(), scene.getHeight());
         lit.setUniformf("u_view", cam.viewportWidth * cam.zoom, cam.viewportHeight * cam.zoom);
         lit.setUniformf("u_texel", 1f / atlasTexture.getWidth(), 1f / atlasTexture.getHeight());
         lit.setUniformf("u_sun", sunX, sunY);
         lit.setUniformf("u_time", seconds);
         lit.setUniformf("u_fx", fx);
-        lit.setUniformf("u_water", water);
         lit.setUniformf("u_night", night);
         lit.setUniformf("u_rain", rain);
         lit.setUniformf("u_flash", flash);
@@ -811,7 +935,8 @@ public class ColonyTest extends ApplicationAdapter {
         lit.setUniform4fv("u_base", base, 0, base.length);
         lit.setUniform2fv("u_right", right, 0, right.length);
         lit.setUniform1fv("u_hurt", effects.hurt, 0, HOUSES);
-        lamps(night);
+        lit.setUniform4fv("u_lamp", lamp, 0, lamps * 4);
+        lit.setUniform3fv("u_lampColor", color, 0, lamps * 3);
 
         kind(0, 255);
         float w = cam.viewportWidth * cam.zoom;
@@ -886,7 +1011,7 @@ public class ColonyTest extends ApplicationAdapter {
         int n = colony.tanks.size();
         int[] slot = new int[n + cars.size() + posts.size()];
         for (int i = 0; i < slot.length; i++) {
-            slot[i] = i < n ? slot(colony.tanks.get(i).x, colony.tanks.get(i).y) : i < n + posts.size() ? slot(posts.get(i - n).x, posts.get(i - n).y)
+            slot[i] = i < n ? slot(colony.tanks.get(i).x, colony.tanks.get(i).y) : i < n + posts.size() ? posts.get(i - n).slot
                 : slot(cars.get(i - n - posts.size()).x, cars.get(i - n - posts.size()).y);
         }
         for (int i = 0; i <= blocks.size(); i++) {
@@ -910,10 +1035,13 @@ public class ColonyTest extends ApplicationAdapter {
                 continue;
             }
             kind(b.building ? 2 : 3, b.building ? b.number : 254);
+            if (b.water) {
+                batch.setColor(b.number / 255f, .5f, 0, 1);
+            }
             // trees lean a little in the wind
             float sway = b.building || b.height < 8 ? 0 : fx * (1 + 2 * rain) * .8f * MathUtils.sin(seconds * 1.7f + b.x * .05f);
             draw(b.image, b.x, b.y, b.w, b.h, sway);
-            float whole = b.building ? Math.max(0, 1 - 1.5f * effects.hurt[b.number]) : 1; // the light goes out bit by bit
+            float whole = b.building ? Math.max(0, 1 - 1.5f * Math.abs(effects.hurt[b.number])) : 1; // the light goes out bit by bit
             if (b.light != null && night * whole > .05f) {
                 glow(1 + 1.1f * fx, 1);
                 float k = night * night * whole;
@@ -988,7 +1116,7 @@ public class ColonyTest extends ApplicationAdapter {
         }
         batch.setShader(null);
         for (Block b : blocks) {
-            if (b.building && effects.hurt[b.number] > .25f) {
+            if (b.building && Math.abs(effects.hurt[b.number]) > .25f) {
                 continue;
             }
             for (float[] p : b.steam) {
@@ -1045,8 +1173,68 @@ public class ColonyTest extends ApplicationAdapter {
         for (Post p : posts) {
             n = lamp(n, gx(p.x, p.y), gy(p.x, p.y, 0), p.radius, 1.3f * night, p.color);
         }
-        lit.setUniform4fv("u_lamp", lamp, 0, lamp.length);
-        lit.setUniform3fv("u_lampColor", color, 0, color.length);
+    }
+
+    /** Writes down for each patch of the screen which buildings and lamps can reach it. */
+    void lists(boolean shadows) {
+        java.nio.ByteBuffer to = near.getPixels();
+        for (int i = 0; i < to.capacity(); i++) {
+            to.put(i, (byte) 255);
+        }
+        int[] houseCount = new int[PATCHES_X * PATCHES_Y];
+        int[] lampCount = new int[PATCHES_X * PATCHES_Y];
+        for (Block b : blocks) {
+            if (b.building) {
+                // mirrored below itself; the shadow is the picture pushed along (sunX, sunY + 1) by up to its height
+                float reach = shadows ? 14 : 4;
+                float x = b.x + (shadows ? Math.min(0, sunX * b.h) : 0) - reach;
+                float x1 = b.x + b.w + (shadows ? Math.max(0, sunX * b.h) : 0) + reach;
+                float y1 = b.y + b.h * (shadows ? Math.max(2, 1 + sunY) : 2) + reach;
+                enter(b.number, x, b.y - reach, x1, y1, b, houseCount, 0, NEAR_HOUSES);
+            }
+        }
+        for (int i = 0; i < lamps; i++) {
+            float r = lamp[i * 4 + 2];
+            if (lamp[i * 4 + 3] > 0) {
+                enter(i, lamp[i * 4] - r, lamp[i * 4 + 1] - 1.9f * r, lamp[i * 4] + r, lamp[i * 4 + 1] + .75f * r, null, lampCount, NEAR_HOUSES, NEAR_LAMPS);
+            }
+        }
+        Gdx.gl.glPixelStorei(GL20.GL_UNPACK_ALIGNMENT, 1);
+        Gdx.gl.glTexSubImage2D(GL20.GL_TEXTURE_2D, 0, 0, 0, near.getWidth(), near.getHeight(), near.getGLFormat(), near.getGLType(), to);
+        mostHouses = Math.max(mostHouses, Arrays.stream(houseCount).max().getAsInt());
+        mostLamps = Math.max(mostLamps, Arrays.stream(lampCount).max().getAsInt());
+        if (shots != null && (mostHouses > NEAR_HOUSES || mostLamps > NEAR_LAMPS)) {
+            throw new IllegalStateException("too many near one spot: " + mostHouses + " buildings, " + mostLamps + " lamps");
+        }
+    }
+
+    /** Puts a number into the lists of all patches that this box touches; for a building only between the two edges of its shadow. */
+    void enter(int number, float x0, float y0, float x1, float y1, Block b, int[] count, int first, int room) {
+        float w = cam.viewportWidth * cam.zoom / PATCHES_X;
+        float h = cam.viewportHeight * cam.zoom / PATCHES_Y;
+        float west = cam.position.x - w * PATCHES_X / 2;
+        float south = cam.position.y + h * PATCHES_Y / 2; // patches count from below, like gl_FragCoord
+        for (int i = Math.max(0, (int) ((x0 - west) / w)); i < PATCHES_X && west + i * w < x1; i++) {
+            for (int j = Math.max(0, (int) ((south - y1) / h)); j < PATCHES_Y && south - j * h > y0; j++) {
+                float px = west + i * w;
+                float py = south - (j + 1) * h;
+                boolean below = b != null && px < b.x + b.w && px + w > b.x; // here it can be mirrored
+                if (b != null && !below) {
+                    // across the direction of the shadow
+                    float nx = -(sunY + 1);
+                    float ny = sunX;
+                    float middle = nx * (px + w / 2 - b.x - b.w / 2) + ny * (py + h / 2 - b.y - b.h / 2);
+                    if (Math.abs(middle) > (Math.abs(nx) * (w + b.w) + Math.abs(ny) * (h + b.h)) / 2 + 14 * (Math.abs(nx) + Math.abs(ny))) {
+                        continue;
+                    }
+                }
+                int patch = j * PATCHES_X + i;
+                if (count[patch] < room) {
+                    near.getPixels().put(patch * NEAR + first + count[patch], (byte) number);
+                }
+                count[patch]++;
+            }
+        }
     }
 
     int lamp(int n, float x, float y, float radius, float power, float[] rgb) {
@@ -1240,16 +1428,66 @@ public class ColonyTest extends ApplicationAdapter {
             }
         }
         batch.setColor(Color.WHITE);
-        if (shots == null) {
+        if (shots == null || choosing) {
             Runtime rt = Runtime.getRuntime();
             font.draw(batch, String.format("%d frames/s   Java memory %d MB   %02d:%02d", Gdx.graphics.getFramesPerSecond(),
                 (rt.totalMemory() - rt.freeMemory()) >> 20, (int) (time * 24), (int) (time * 1440) % 60), 12, hud.viewportHeight - 12);
-            font.draw(batch, "Drag: move    Wheel: zoom    Click tank: select    Right click: drive there    T: stop/start time    N: +2 hours    R: rain    E: effects on/off", 12, 44);
-            font.draw(batch, "B: attack on the fusion plant    A: orders for all tanks or one    Right click on an enemy: attack it        " + (colony.fighting
+            font.draw(batch, colony.name, 12, hud.viewportHeight - 32);
+            font.draw(batch, note, 12, hud.viewportHeight - 52);
+            font.draw(batch, "P: choose a planet    Drag: move    Wheel: zoom    T: stop/start time    N: +2 hours    R: rain    E: effects on/off", 12, 44);
+            font.draw(batch, colony.tanks.isEmpty() ? "" : "Click tank: select    Right click: drive there or attack    A: orders for all or one    B: attack on the fusion plant        " + (colony.fighting
                 ? String.format("Tanks %d : %d    Fusion plant %d%%", colony.alive(0), colony.alive(1), (100 * colony.target.hitpoints + colony.target.type.hitpoints - 1) / colony.target.type.hitpoints)
                 : colony.result), 12, 24);
+            if (choosing) {
+                list();
+            }
+            if (loading > 0) {
+                font.draw(batch, "Loading...", hud.viewportWidth / 2 - 30, hud.viewportHeight / 2);
+            }
         }
         batch.end();
+    }
+
+    // shortcut: lines that don't fit into a small window are cut off, scroll when that annoys
+    static final int ROW = 18, COLUMN = 335, LIST_TOP = 110;
+
+    int rows() {
+        return Math.max(1, (int) (hud.viewportHeight - LIST_TOP - 60) / ROW);
+    }
+
+    /** The planets of the saved game, in columns. The first one is the showcase city. */
+    void list() {
+        batch.setColor(0, 0, 0, .82f);
+        batch.draw(white, 0, 60, hud.viewportWidth, hud.viewportHeight - 60);
+        batch.setColor(Color.WHITE);
+        String when = saves.isEmpty() ? "" : String.format("Saved game %d of %d, %tF %<tR    Left/Right: older/newer    ", save + 1, saves.size(), saves.get(save).lastModified());
+        font.draw(batch, when + "Click: open    P or Esc: close    " + note, 12, hud.viewportHeight - 72);
+        for (int i = 0; i <= planets.size(); i++) {
+            String line = "Showcase city, with tanks and a battle";
+            if (i > 0) {
+                XElement p = planets.get(i - 1);
+                int n = 0;
+                for (XElement b : p.childrenWithName("building")) {
+                    n++;
+                }
+                line = p.get("id") + "   " + p.get("owner") + ", " + p.get("surface-type") + ", " + n + (n == 1 ? " building" : " buildings");
+            }
+            boolean mine = i > 0 && planets.get(i - 1).get("owner").equals(planets.get(0).get("owner"));
+            font.setColor(i == 0 || mine ? Color.WHITE : Color.LIGHT_GRAY);
+            font.draw(batch, line, 12 + i / rows() * COLUMN, hud.viewportHeight - LIST_TOP - i % rows() * ROW);
+        }
+        font.setColor(Color.WHITE);
+    }
+
+    /** Opens the line of the list under the mouse. */
+    void choose(int x, int y) {
+        int row = (y - LIST_TOP) / ROW;
+        int i = x / COLUMN * rows() + row;
+        if (y >= LIST_TOP && row < rows() && i <= planets.size()) {
+            next = i == 0 ? null : planets.get(i - 1);
+            loading = 2;
+            choosing = false;
+        }
     }
 
     void battle() {
@@ -1269,6 +1507,10 @@ public class ColonyTest extends ApplicationAdapter {
         public boolean touchDown(int x, int y, int pointer, int button) {
             lastX = x;
             lastY = y;
+            if (choosing) {
+                choose(x, y);
+                return true;
+            }
             Vector3 w = cam.unproject(new Vector3(x, y, 0));
             int hit = -1; // the nearest tank under the mouse
             for (int i = 0; i < colony.tanks.size(); i++) {
@@ -1320,7 +1562,11 @@ public class ColonyTest extends ApplicationAdapter {
 
         @Override
         public boolean keyDown(int key) {
-            if (key == Input.Keys.T) {
+            if (key == Input.Keys.P || key == Input.Keys.ESCAPE && choosing) {
+                choosing = !choosing;
+            } else if (choosing && (key == Input.Keys.LEFT || key == Input.Keys.RIGHT)) {
+                readSave(save + (key == Input.Keys.LEFT ? 1 : -1));
+            } else if (key == Input.Keys.T) {
                 timeRuns = !timeRuns;
             } else if (key == Input.Keys.N) {
                 time = (time + 2 / 24f) % 1;
@@ -1330,7 +1576,7 @@ public class ColonyTest extends ApplicationAdapter {
                 fx = 1 - fx;
             } else if (key == Input.Keys.A) {
                 all = !all;
-            } else if (key == Input.Keys.B) {
+            } else if (key == Input.Keys.B && !colony.tanks.isEmpty()) {
                 battle();
             }
             return true;
@@ -1374,6 +1620,128 @@ public class ColonyTest extends ApplicationAdapter {
         }
     }
 
+    List<XElement> stops;
+
+    /** Pictures, speed and memory of some planets of the newest saved game: run --args="shots planets". */
+    void tour() {
+        int each = 420;
+        if (stops == null) {
+            if (planets.isEmpty()) {
+                throw new IllegalStateException(note);
+            }
+            java.util.function.ToIntFunction<XElement> size = p -> {
+                int n = 0;
+                for (XElement b : p.childrenWithName("building")) {
+                    n++;
+                }
+                return n;
+            };
+            java.util.Comparator<XElement> most = java.util.Comparator.comparingInt(size);
+            stops = new ArrayList<>();
+            stops.add(planets.stream().max(most).get());
+            stops.add(planets.stream().filter(p -> p.get("owner").equals(planets.get(0).get("owner"))).max(most).get());
+            for (int i = 0; i <= planets.size(); i++) {
+                choose(12 + i / rows() * COLUMN + 100, LIST_TOP + i % rows() * ROW + 6);
+                if (loading == 0 || next != (i == 0 ? null : planets.get(i - 1))) {
+                    throw new IllegalStateException("a click on line " + i + " of the list opens something else");
+                }
+                loading = 0;
+            }
+            System.out.printf("clicks OK on %d lines of the list%n", planets.size() + 1);
+            choosing = true;
+            draw();
+            choosing = false;
+            picture("planet_list");
+            // the biggest one of each kind of ground that is still missing
+            for (int i = 0; i < 6; i++) {
+                planets.stream().filter(p -> stops.stream().noneMatch(q -> q.get("surface-type").equals(p.get("surface-type"))
+                    || !q.get("race").equals("human") && q.get("race").equals(p.get("race")))).max(most).ifPresent(stops::add);
+            }
+        }
+        int stop = frame / each;
+        int f = frame++ % each;
+        if (stop == stops.size()) {
+            int highest = 0, count = 0;
+            for (int i = 0; i < saves.size(); i++) {
+                readSave(i);
+                for (XElement p : planets) {
+                    try {
+                        highest = Math.max(highest, arrange(files(new Colony(p), null), new java.util.HashMap<>()));
+                    } catch (Exception ex) {
+                        throw new IllegalStateException(p.get("id") + " in " + saves.get(i), ex);
+                    }
+                    count++;
+                }
+                if (planets.isEmpty()) {
+                    throw new IllegalStateException(note + " " + saves.get(i));
+                }
+            }
+            System.out.printf("all %d planets of %d saved games can be read and need an atlas up to %d of %d high%n", count, saves.size(), highest, ATLAS_HEIGHT);
+            System.out.printf("longest lists: %d buildings of %d, %d lamps of %d%n", mostHouses, NEAR_HOUSES, mostLamps, NEAR_LAMPS);
+            footprint();
+            Gdx.app.exit();
+            return;
+        }
+        if (f == 0) {
+            long start = System.nanoTime();
+            openPlanet(stops.get(stop));
+            Gdx.gl.glFinish();
+            System.out.printf("%d %s: %s, %s, %d buildings, %d lamps, %d blocks, atlas %d high, opened in %.1f s%n", stop + 1, colony.name, stops.get(stop).get("race"),
+                stops.get(stop).get("surface-type"), colony.houses.size(), posts.size(), blocks.size(), needed, (System.nanoTime() - start) / 1e9);
+        }
+        boolean night = f >= 30 && f < 60;
+        time = f < 30 ? .42f : night ? .93f : .73f;
+        rain = rainTarget = 0;
+        cam.zoom = zoomTarget = f >= 240 ? 1.6f : .8f;
+        cam.position.set(middleX, middleY, 0);
+        if (f >= 60 && f < 80) { // the longest lists: far away, sun in 20 places between morning and evening
+            cam.zoom = zoomTarget = 2;
+            time = .24f + (f - 60) * .026f;
+        }
+        if (f == 29 || f == 59) {
+            draw();
+            picture("planet_" + (stop + 1) + (night ? "_night" : "_day"));
+        }
+        long now = System.nanoTime();
+        if (f > 80 && f != 240 && f != 241) {
+            frameMs.add((now - last) / 1e6f);
+        }
+        last = now;
+        if (f == 239 || f == each - 1) {
+            speed(f == 239 ? "  evening" : "  evening, far away");
+        }
+    }
+
+    void picture(String name) {
+        Pixmap p = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
+        PixmapIO.writePNG(new FileHandle(new File(shots, name + ".png")), p, 1, true);
+        p.dispose();
+    }
+
+    void speed(String name) {
+        float[] f = frameMs.toArray();
+        frameMs.clear();
+        Arrays.sort(f);
+        float sum = 0;
+        for (float v : f) {
+            sum += v;
+        }
+        System.out.printf("%s: frames %d, mean %.2f ms (%.0f/s), slowest 1%% %.2f ms, slowest %.2f ms%n", name, f.length, sum / f.length,
+            1000 * f.length / sum, f[f.length * 99 / 100], f[f.length - 1]);
+    }
+
+    void footprint() {
+        Runtime rt = Runtime.getRuntime();
+        System.gc();
+        System.out.printf("%dx%d pixels, %s%n", Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight(), Gdx.gl.glGetString(GL20.GL_RENDERER));
+        System.out.printf("Java memory %d MB%n", (rt.totalMemory() - rt.freeMemory()) >> 20);
+        try {
+            new ProcessBuilder("footprint", String.valueOf(ProcessHandle.current().pid())).inheritIO().start().waitFor();
+        } catch (Exception ex) {
+            System.out.println("footprint not available: " + ex);
+        }
+    }
+
     void script() {
         // time, zoom, rain, effects, camera moved by x, y
         float[][] views = { { .42f, .62f, 0, 1, 0, 0 }, { .42f, .62f, 0, 0, 0, 0 }, { .735f, .62f, 0, 1, 0, 0 }, { .275f, .62f, 0, 1, 0, 0 },
@@ -1385,7 +1753,7 @@ public class ColonyTest extends ApplicationAdapter {
             cam.zoom = zoomTarget = v[1];
             rain = rainTarget = v[2];
             fx = v[3];
-            Building hub = colony.surface.buildings.iterable().iterator().next();
+            Building hub = colony.houses.get(0);
             cam.position.set(px(hub.location.x + 4, hub.location.y - 4) + v[4], py(hub.location.x + 4, hub.location.y - 4) + v[5], 0);
             if (shot >= views.length) {
                 cam.position.set(gx(v[4], v[5]), gy(v[4], v[5], 0), 0);
@@ -1395,9 +1763,7 @@ public class ColonyTest extends ApplicationAdapter {
             }
             if (frame % (shot < views.length ? 40 : 2) == 0) {
                 draw();
-                Pixmap p = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
-                PixmapIO.writePNG(new FileHandle(new File(shots, "shot_" + ++shot + ".png")), p, 1, true);
-                p.dispose();
+                picture("shot_" + ++shot);
                 if (shot == views.length) {
                     checkClicks();
                     MathUtils.random.setSeed(5);
@@ -1443,31 +1809,15 @@ public class ColonyTest extends ApplicationAdapter {
         }
         last = now;
         if (frame % 700 == 699) {
-            float[] f = frameMs.toArray();
-            frameMs.clear();
-            Arrays.sort(f);
-            float sum = 0;
-            for (float v : f) {
-                sum += v;
-            }
-            System.out.printf("%s: frames %d, mean %.2f ms (%.0f/s), slowest 1%% %.2f ms, slowest %.2f ms%n", names[part], f.length, sum / f.length,
-                1000 * f.length / sum, f[f.length * 99 / 100], f[f.length - 1]);
+            speed(names[part]);
         }
         if (frame == 2799) {
-            Runtime rt = Runtime.getRuntime();
-            System.gc();
-            System.out.printf("%dx%d pixels, %s%n", Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight(), Gdx.gl.glGetString(GL20.GL_RENDERER));
-            System.out.printf("Java memory %d MB%n", (rt.totalMemory() - rt.freeMemory()) >> 20);
-            try {
-                new ProcessBuilder("footprint", String.valueOf(ProcessHandle.current().pid())).inheritIO().start().waitFor();
-            } catch (Exception ex) {
-                System.out.println("footprint not available: " + ex);
-            }
+            System.out.printf("longest lists: %d buildings of %d, %d lamps of %d%n", mostHouses, NEAR_HOUSES, mostLamps, NEAR_LAMPS);
+            footprint();
             Gdx.app.exit();
         }
     }
 
-    /** A right click on a road cell must send the selected tank there; a left click must select the tank. */
     /** Every living enemy can be chosen with a right click, by one tank or with A by all. */
     void checkAttack() {
         Controls mouse = new Controls();
@@ -1489,6 +1839,7 @@ public class ColonyTest extends ApplicationAdapter {
         System.out.println("clicks OK on enemies");
     }
 
+    /** A right click on a road cell must send the selected tank there; a left click must select the tank. */
     void checkClicks() {
         Controls mouse = new Controls();
         int tried = 0;
@@ -1522,6 +1873,6 @@ public class ColonyTest extends ApplicationAdapter {
         c.setWindowedMode(1280, 720);
         c.useVsync(true);
         c.setHdpiMode(com.badlogic.gdx.graphics.glutils.HdpiMode.Logical);
-        new Lwjgl3Application(new ColonyTest(args.length > 0 ? new File(args[0]) : null), c);
+        new Lwjgl3Application(new ColonyTest(args.length > 0 ? new File(args[0]) : null, args.length > 1), c);
     }
 }

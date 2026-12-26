@@ -1,14 +1,27 @@
 package hu.openig.model;
 
+import hu.openig.utils.XElement;
+
 import java.awt.image.BufferedImage;
 
-/** A tile without the old screen buffers, which need a real AWT screen. In this package because createImage is package-private. */
+/** A tile that knows only the size of its picture. In this package because the old game keeps these methods to itself. */
 public class PlainTile extends Tile {
-    public PlainTile(int width, int height, BufferedImage image) {
-        super(width, height, image, null);
+    /** The size in the dots of 1996. */
+    public PlainTile(int width, int height, int imageWidth, int imageHeight) {
+        super(width, height, new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_BYTE_BINARY), null);
     }
+
     @Override
     BufferedImage createImage(int w, int h) {
         return new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+    }
+
+    /** The buildings, roads and paved ground of a planet in a saved game, like World.load. */
+    public static void load(PlanetSurface surface, BuildingModel model, XElement planet) {
+        surface.setBuildings(model, planet, null); // saved buildings always have a number
+        String paved = planet.get("pavements", "");
+        for (String p : paved.isEmpty() ? new String[0] : paved.split(";")) {
+            surface.surfaceCells.setPavement(Integer.parseInt(p.split(",")[0]), Integer.parseInt(p.split(",")[1]));
+        }
     }
 }

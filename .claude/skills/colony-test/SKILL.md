@@ -6,11 +6,13 @@ description: Work on the 2.5D colony test in colony-test/ (libGDX, Java, GLSL sh
 # Colony test
 
 A small, separate program that answers one question: can the current HD pictures and the old game's
-rules become a modern 2.5D game? It draws one colony with real light, shadows, weather and traffic.
+rules become a modern 2.5D game? It draws a colony with real light, shadows, weather and traffic: either the
+showcase city, made up for the test, with tanks and a battle, or any planet from one of the user's saved games.
 
 **Agreed frame.** Keep to it unless the user changes it:
 - Steady 60 frames per second and under 1 GB of memory on this Mac.
 - The current game stays untouched. Rules come from its built jar, pictures from `assets-hd/`.
+- The user's saved games are only read, never written. Test special cases with a copy (see below).
 - Everything is made on this Mac at no cost. No Flow or AI Studio credits.
 - Commit only when asked.
 
@@ -18,15 +20,15 @@ rules become a modern 2.5D game? It draws one colony with real light, shadows, w
 
 | File | Holds |
 |---|---|
-| `src/Colony.java` | The colony: map, 14 buildings, roads, tanks, path search and fighting with the old rules. No randomness. Also `selfCheck`, which plays two whole battles. |
-| `src/ColonyTest.java` | Drawing, camera, keys, traffic, weather, the picture run |
+| `src/Colony.java` | The colony: map, buildings, roads, tanks, path search and fighting with the old rules, for the showcase city or a planet of a saved game. No randomness. Also `selfCheck`, which plays two whole battles and reads every planet of the newest save. |
+| `src/ColonyTest.java` | Drawing, camera, keys, traffic, weather, the list of planets, the two picture runs (`script`, `tour`) |
 | `src/Effects.java` | What a battle leaves behind: explosions, smoke, sparks, fires, their light, burnt ground, damage of buildings |
 | `src/hu/openig/model/PlainTile.java` | Lets the old rules use tiles without loading AWT pictures |
 | `shaders/lit.frag` | Nearly all light: sun and building shadows, lamps, wet reflections, ground, asphalt, water, mist |
 | `shaders/fire.frag` | Fireballs, flames and shock waves, made of noise, so they need no pictures |
 | `shaders/glow.frag`, `bright`, `blur`, `final` | Lit windows, bloom, rain, film colours |
 | `shaders/noise.glsl` | Put in front of every shader; `noise()` reads a texture on unit 3 |
-| `make_details.py` | Makes `details/`: Real-ESRGAN for buildings, landscape, tanks, ships; drawn roads, cars, lamps, smoke |
+| `make_details.py` | Makes `details/`: Real-ESRGAN for the buildings of all 8 peoples, tall landscape of all 7 kinds of planet, tanks, ships; drawn roads, cars, lamps, smoke. Makes only what is missing, so it can be stopped and started. |
 
 `details/`, `shots/` and `build/` are gitignored and can be made again.
 
@@ -39,14 +41,18 @@ sh open-ig/gradlew -p colony-test run                       # the user's own sta
 sh .claude/skills/colony-test/scripts/window.sh open        # start it yourself; prints a mark
 sh .claude/skills/colony-test/scripts/window.sh close MARK  # close that window
 sh .claude/skills/colony-test/scripts/window.sh list        # who has what open, with memory
-sh .claude/skills/colony-test/scripts/check.sh              # rules, clicks, pictures, speed, memory
-uv run --offline --with opencv-python-headless python3 colony-test/make_details.py   # about 2 minutes
+sh .claude/skills/colony-test/scripts/check.sh              # rules, clicks, pictures, speed, memory; "city" or "planets" for one half
+uv run --offline --with opencv-python-headless python3 colony-test/make_details.py   # 25 minutes from nothing
 ```
 
-Run `make_details.py` on a fresh checkout, after `assets-hd/` changes and after adding a building.
+Run `make_details.py` on a fresh checkout. After changes in `assets-hd/`, delete the pictures concerned from
+`details/` first, or it keeps the old ones. Without `details/` a building shows its softer HD picture.
 If the jar is missing: `sh open-ig/gradlew -p open-ig jar`.
 
-Keys: drag to move, wheel to zoom, left click selects a tank, right click sends it, T time of day,
+Special cases (damaged, unfinished, crowded planets): put a changed copy of a save into an empty folder and start with
+`JAVA_TOOL_OPTIONS=-Dsaves=FOLDER`.
+
+Keys: P list of planets (Left/Right for older and newer saves), drag to move, wheel to zoom, left click selects a tank, right click sends it, T time of day,
 N +2 hours, R rain, E effects on or off.
 Battle: B starts it (again), A gives orders to all tanks or one, right click on an enemy attacks it.
 
@@ -68,17 +74,18 @@ say that the speeds are too low because of it, or ask the user to close it.
 5. For the user: a before/after picture from the same places, the measured numbers, and what you
    could not check. Still pictures say nothing about movement, so say so. Then open the new version.
 
-Last measured on an M4 Pro at 2560x1440 (26 December 2026):
+Last measured on an M4 Pro at 2560x1440 (26 December 2026), nothing else on the graphics chip:
 
 | | Frames per second | Slowest 1 % |
 |---|---|---|
-| Evening | 104 | 12.2 ms |
-| Night with rain | 135 | 10.9 ms |
-| Effects off | 575 | 5.2 ms |
-| Battle, evening | 99 | 13.2 ms |
+| Showcase city, evening | 166 | 10.0 ms |
+| Night with rain | 230 | 8.1 ms |
+| Effects off | 549 | 5.2 ms |
+| Battle, evening | 161 | 10.2 ms |
+| Biggest planet (46 buildings), evening | 99 | 13.2 ms |
+| Small own planet (19 buildings), evening | 148 | 10.7 ms |
 
-Memory in the picture run: 827 to 930 MB, 964 to 980 MB at the highest moment.
-**It is near its limit**, so new pictures need room made for them first.
+Memory: showcase city 857 MB, 901 MB at the highest moment, tour of 7 planets 834 MB, 994 MB at the highest moment. Changing the planet must not make it grow.
 
 ## Geometry
 
@@ -93,21 +100,28 @@ do this already.
 ## Lessons that cost time
 
 **Pictures and memory**
-- `lit.frag` reads every building from one texture, so all pictures must fit in one atlas (8192 x 3456).
-  "needs all pictures in one texture" means it is full. Pictures are packed highest first; without
-  that order they don't fit even in 8192 x 4096.
-- Each unused row of the atlas counts about three times, because the driver keeps its own copies.
-  To change the height, try values upwards until it starts.
-- The driver keeps extra copies only of uploaded textures. `drawn()` uploads in strips and draws them into
-  the atlas, which saved 81 MB without loss. DXT5 saved more but left dots and a green tint; BC7 does not
-  exist in this Mac's OpenGL 2.1.
-- `PixmapPacker.dispose()` leaves the pages of a finished atlas in memory. Dispose their pixmaps after upload.
-- A bigger city needs another way to load pictures, for example compressed textures or several
-  atlases. Say that before promising more building types.
+- `lit.frag` reads every building from one texture (the atlas, 8192 x 3776, about 124 MB). Only pictures that the open
+  planet uses go in. Of 2046 planets in 33 saves only 6 need more; `arrange` packs their big pictures a little smaller.
+- The atlas is made once and used again for each planet. Making a new one each time let memory climb to 1330 MB,
+  because the driver gives old textures back much too late, even after `dispose` and `glFinish`.
+- The driver keeps extra copies only of uploaded textures. `fill()` uploads in strips and draws them into
+  the atlas, so no copies stay. DXT5 left dots and a green tint; BC7 does not exist in this Mac's OpenGL 2.1.
+
+**Light on many buildings**
+- Going through all buildings and lamps for each pixel is too slow with 46 buildings. `lists()` cuts the screen into
+  40 x 24 patches and writes down for each which buildings and lamps can reach it; `item(k)` in `lit.frag` reads that.
+  This also made the showcase city about one and a half times as fast. Lists hold 24 each; the longest so far is 15. The picture runs stop when one is too short.
+- Writing to a texture (`glTexSubImage2D`) needs it bound in the active unit. In the wrong order the lists landed in
+  the shadow picture, and the city got striped shadows without any error message.
+
+**Saved games**
+- `hp` and `build` count in money (the price), not in the points of a battle. `build` below the price means unfinished: it is drawn rising from the ground.
+- At the start of the story Achilles is badly damaged. Damage from a save shows as soot and thin smoke; flames belong to battles (`fires()`).
+- Paved cells are kept as landscape features with their own tile; the yellow frames in them are right.
 
 **Look**
 - Clear parts of the HD pictures hold white or old colours. Multiply colour with alpha first
-  (`multiplied`), or bright edges appear.
+  (the blend in `fill()`), or bright edges appear.
 - Fine dark lines in a shader (cracks in asphalt) turn into black worms on the screen. Use soft stains.
 - Switching lights off in square cells cuts lamps in half. Fade them with soft noise.
 - Several lamps on one spot burn out to white. Add them up apart and press them down together.
@@ -121,6 +135,7 @@ do this already.
   on cells where a building stands.
 
 **Rules**
+- `parking()` once searched the whole number range for the sixth tank and cost 7 seconds at every start. Bound such loops.
 - The old path search looks at the whole map (up to 25 ms) when the goal can't be reached. `free()` gives it
   the nearest free cell instead; the longest step in a battle is then 0.6 ms.
 - The fusion plant has 900 points instead of the old 2400, or one tank shoots at it for six minutes.
@@ -130,13 +145,21 @@ do this already.
 **Machine**
 - `realesrgan` or another program on the graphics chip halves the speeds. Look with `pgrep -fl realesrgan`,
   don't stop it if another session started it, and measure again later.
+- A sleeping screen gives a NullPointerException in `glfwGetMonitorPos`. `caffeinate -u -t 3` wakes it; `check.sh` does that.
 - macOS needs `-XstartOnFirstThread` and `java.awt.headless=true`; both are in `build.gradle`.
 - OpenGL 2.1, so GLSL 120: no integer textures, loops only with constant length (`HOUSES`, `LAMPS`).
 - The `Unsafe` and "Unsupported JNI version" lines are LWJGL 3.3.3 complaining about Java 25. Harmless so far.
 - Gradle stays at "75% EXECUTING" while the window is open. Exit value 143 means somebody stopped
   the program from outside; it is no crash.
 
-## Not decided
+## Road map
 
-Ideas only, start none without a yes: one tank as a real 3D model, sounds, more kinds of units,
-the same test in jMonkeyEngine for comparison.
+Step 1, any planet of a saved game, is done. The next ones start only on the user's yes:
+2. Building: place, upgrade, repair, demolish, with money and energy.
+3. Whole ground battles on real planets: all vehicles, turrets, sounds.
+4. The other screens: star map, space battles, research, videos.
+
+Known limits: it rains on moons and ice planets too, human cars and lamps stand in alien cities, and the list shows
+all planets, also those the player has not found yet.
+
+Ideas only: one tank as a real 3D model, the same test in jMonkeyEngine for comparison.

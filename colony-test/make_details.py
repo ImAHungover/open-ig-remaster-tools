@@ -1,13 +1,13 @@
 """Makes the sharper pictures of the colony test in colony-test/details (4 picture dots per 1996 dot).
 
-Buildings, big pieces of landscape, tanks and ships are enlarged with Real-ESRGAN on this Mac;
-roads, cars, street lamps and smoke are drawn here. Run it once, and again when assets-hd changes:
+Buildings and roads of all peoples, big pieces of landscape of all planets, tanks and ships are enlarged with
+Real-ESRGAN on this Mac; human roads, cars, street lamps and smoke are drawn here. It makes only what is missing,
+so it can be stopped and started again. After changes in assets-hd delete the old pictures in details/ first.
 
     uv run --offline --with opencv-python-headless python3 colony-test/make_details.py
 """
 import glob
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -19,6 +19,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 HD = ROOT / "assets-hd/images/generic"
 OUT = HERE / "details"
+DATA = ROOT / "open-ig/data/generic/campaign/main"
+PLANETS = tuple(d.name + "_" for d in (HD / "colony/surfaces").iterdir())
 ESRGAN = ROOT / "tools/realesrgan"
 U, V = np.array([30., -12.]), np.array([28., 15.])  # one cell to the upper right and to the lower right
 
@@ -32,30 +34,34 @@ def save(name, rgb, alpha):
 
 def sources():
     """Name -> picture, for everything that gets enlarged."""
-    java = (HERE / "src/Colony.java").read_text()
-    ids = re.findall(r'"(\w+)"', re.search(r"BUILDINGS = \{(.*?)\}", java, re.S).group(1))
-    xml = (ROOT / "open-ig/data/generic/campaign/main/buildings.xml").read_text()
     result = {}
-    for i in ids:
-        b = re.search(r"<building\s[^>]*?id=['\"]%s['\"].*?</building>" % i, xml, re.S).group(0)
-        f = re.search(r"['\"](colony/buildings/human/\w+)['\"]", b).group(1)
-        result["human_" + Path(f).name] = cv2.imread(str(HD / (f + ".png")), -1)
-    used = set(re.findall(r"id=['\"](\d+)", (ROOT / "open-ig/data/generic/campaign/main/surfaces/earth_1.xml").read_text()))
-    for f in sorted((HD / "colony/surfaces/earth").glob("tile_earth_*.png")):
-        a = cv2.imread(str(f), -1)
-        if a.shape[0] > 60 and str(int(f.stem[-3:])) in used:  # higher than one flat cell
-            result["earth_" + f.stem] = a
+    xml = (DATA / "buildings.xml").read_text()
+    for f in sorted(set(re.findall(r"image=['\"](colony/buildings/\w+/\w+)['\"]", xml))):
+        result["_".join(f.split("/")[-2:])] = HD / (f + ".png")
+    for f in sorted(HD.glob("colony/roads/*/road_*.png")):
+        if f.parent.name != "human" and not f.stem.endswith("_lights"):
+            result[f.parent.name + "_" + f.stem] = f
+    for d in sorted((HD / "colony/surfaces").iterdir()):
+        used = set()
+        for m in (DATA / "surfaces").glob(d.name + "_*.xml"):
+            used |= set(re.findall(r"id=['\"](\d+)", m.read_text()))
+        for f in sorted(d.glob("tile_*.png")):
+            if str(int(f.stem[-3:])) in used:
+                a = cv2.imread(str(f), -1)
+                if a.shape[0] > 60:  # higher than one flat cell
+                    result[d.name + "_" + f.stem] = f
+    result = {n: cv2.imread(str(f), -1) for n, f in result.items() if not (OUT / (n + ".png")).exists()}
     view = (HERE / "src/ColonyTest.java").read_text()
     for sheet, column in set(re.findall(r'\{ "((?:cruisers|fighters)/\w+)", [\d.]+f, [\d.]+f, (\d+)', view)):
         a = cv2.imread(str(HD / "inventions/spaceships" / (sheet + ".png")), -1)
         n = a.shape[0]
         result["ship_%s%s" % (Path(sheet).name, column)] = a[:, int(column) * n:(int(column) + 1) * n]
-    tanks = (ROOT / "open-ig/data/generic/campaign/main/battle.xml").read_text()
+    tanks = (DATA / "battle.xml").read_text()
     tank = re.search(r"<tech[^>]*id=['\"]MediumTank['\"][^>]*>", tanks).group(0)
     for f in re.findall(r"(?:normal|alternative)=['\"](.*?)['\"]", tank):
         a = cv2.imread(str(HD / (f + ".png")), -1)
         result["tank_" + Path(f).name] = a[:a.shape[0] // 5]  # only the row that does not fire
-    return result
+    return {n: p for n, p in result.items() if not (OUT / (n + ".png")).exists()}
 
 
 def enlarge(pictures):
@@ -69,7 +75,7 @@ def enlarge(pictures):
             # give clear dots the nearest solid colour, or every edge gets a white or black rim
             clear = cv2.copyMakeBorder((p[..., 3] < 128).astype(np.uint8), pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=1)
             # the outermost dots of the pictures are often pale: take the colour from one dot further in
-            inner = clear if name.startswith("human") else cv2.dilate(clear, np.ones((3, 3), np.uint8))
+            inner = clear if not name.startswith(PLANETS + ("ship", "tank")) else cv2.dilate(clear, np.ones((3, 3), np.uint8))
             _, label = cv2.distanceTransformWithLabels(inner, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
             at = np.zeros(label.max() + 1, int)
             ys, xs = np.where(inner == 0)
@@ -88,7 +94,7 @@ def enlarge(pictures):
             solid = cv2.copyMakeBorder(shape.astype(np.float32), 4, 4, 4, 4, cv2.BORDER_REPLICATE)
             soft = cv2.resize(cv2.GaussianBlur(solid, (0, 0), 1.0), None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)[8:-8, 8:-8]
             alpha = np.clip((soft - .5) * 2.4 + .5, 0, 1)
-            if name.startswith("earth"):
+            if name.startswith(PLANETS):
                 alpha = alpha * melt(rgb, alpha)
             save(name, rgb, alpha)
 
@@ -270,22 +276,30 @@ def smoke():
         save("smoke%d" % i, np.repeat(np.clip(shade, 120, 255)[..., None], 3, axis=2), a)
 
 
-if __name__ == "__main__":
-    shutil.rmtree(OUT, ignore_errors=True)  # holds only what this script made
-    OUT.mkdir()
-    for f in sorted(glob.glob(str(HD / "colony/roads/human/road_*.png"))):
-        if not f.endswith("_lights.png"):
-            road(Path(f).stem)
-    cars()
-    lamp()
-    smoke()
-    pictures = sources()
-    for name in pictures:  # round lamps instead of square dots; the colours are already multiplied with alpha
-        f = HD / "colony/buildings/human" / (name[6:] + "_lights.png")
-        if name.startswith("human") and f.exists():
+def lights():
+    """Round lamps instead of square dots; the colours are already multiplied with alpha."""
+    for f in sorted(HD.glob("colony/*/*/*_lights.png")):
+        to = OUT / (f.parent.name + "_" + f.name)
+        if f.parents[1].name in ("buildings", "roads") and not to.exists():
             a = cv2.imread(str(f), -1).astype(np.float32)
             a = np.clip(cv2.GaussianBlur(a, (0, 0), .85) * 1.45, 0, 255)
             a[..., 3] = np.maximum(a[..., 3], a[..., :3].max(axis=2))
-            cv2.imwrite(str(OUT / (name + "_lights.png")), a.round().astype(np.uint8))
-    enlarge(pictures)
-    print(len(list(OUT.iterdir())), "pictures,", sum(cv2.imread(str(p), -1).size // 4 for p in OUT.iterdir()) / 1e6, "million dots")
+            cv2.imwrite(str(to), a.round().astype(np.uint8))
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    for f in sorted(glob.glob(str(HD / "colony/roads/human/road_*.png"))):
+        if not f.endswith("_lights.png") and not (OUT / ("human_" + Path(f).name)).exists():
+            road(Path(f).stem)
+    if not (OUT / "smoke2.png").exists():
+        cars()
+        lamp()
+        smoke()
+    lights()
+    pictures = sources()
+    names = sorted(pictures)
+    for i in range(0, len(names), 40):  # in parts, so that a stop loses little
+        print(i, "of", len(names), flush=True)
+        enlarge({n: pictures[n] for n in names[i:i + 40]})
+    print(len(list(OUT.iterdir())), "pictures")

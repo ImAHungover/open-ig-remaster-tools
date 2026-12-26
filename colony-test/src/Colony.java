@@ -14,6 +14,7 @@ import hu.openig.model.SurfaceEntity;
 import hu.openig.model.SurfaceEntityType;
 import hu.openig.model.Tile;
 import hu.openig.model.TileSet;
+import hu.openig.model.Upgrade;
 import hu.openig.utils.XElement;
 
 import java.awt.Point;
@@ -21,16 +22,20 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-import javax.imageio.ImageIO;
-
-/** One colony with the old game's rules and data. Knows nothing about drawing. */
+/** One colony, a planet of a saved game or the showcase city, with the old game's rules and data. Knows nothing about drawing. */
 class Colony {
     static final File ROOT = new File(System.getProperty("game", ".."));
     static final File DATA = new File(ROOT, "open-ig/data/generic/campaign/main");
+    /** The saved games of the player; they are only read. */
+    static final File SAVES = new File(System.getProperty("saves",
+        System.getProperty("user.home") + "/Documents/Games/Open-Imperium-Galactica/Documents/save/default"));
     static final String TECH = "human";
+    /** The buildings of the showcase city. */
     static final String[] BUILDINGS = { "ColonyHub", "TradeCenter", "FusionPlant", "Stadium", "PoliceStation", "Bank",
         "Park", "MilitarySpaceport", "Hospital", "Church", "RadarTelescope", "NuclearPlant", "Arcology", "MesonProjector" };
     /** What the attackers want. It stands at the edge of the city, with open ground in front. */
@@ -41,15 +46,20 @@ class Colony {
     /** The pictures a tank has for turning. */
     static final int TANK_ANGLES = 16;
 
+    final String name;
     final PlanetSurface surface = new PlanetSurface();
+    /** All buildings; their place in this list is their number on the screen. */
+    final List<Building> houses = new ArrayList<>();
     /** The picture of each tile. */
     final Map<Tile, File> images = new HashMap<>();
     /** Night light pictures, by building or road tile. */
     final Map<Tile, File> lights = new HashMap<>();
+    /** Paved ground in place of rocks and trees. */
+    final Tile pavement = tile(1, 1, "colony/tile_1x1_pavement");
     /** The defenders first, then the attackers. The dead stay in the list until the next battle. */
     final List<Tank> tanks = new ArrayList<>();
     final List<Shot> shots = new ArrayList<>();
-    final XElement medium;
+    final XElement medium = medium();
     Building target;
     /** From the start of a battle until one side has lost. */
     boolean fighting;
@@ -77,29 +87,74 @@ class Colony {
         int number;
     }
 
-    Colony(String planet, int variant) throws Exception {
-        GalaxyModel gm = new GalaxyModel(null);
-        gm.planetTypes.put(planet, planetType(planet));
-        surface.parseMap(XElement.parseXML(new File(DATA, "surfaces/" + planet + "_" + variant + ".xml")), gm, null, null);
-
-        XElement xml = XElement.parseXML(new File(DATA, "buildings.xml"));
-        BuildingModel bm = new BuildingModel(null, false, Collections.singleton(TECH));
-        loadRoads(xml, bm);
+    /** The showcase city, with tanks and a battle. */
+    Colony() throws Exception {
+        name = "Showcase city";
+        surface("earth", 1);
+        BuildingModel bm = buildings(Collections.singleton(TECH));
+        // The old game takes a tenth of the price in a battle: a power plant is then stronger than a fortress and one tank
+        // shoots at it for six minutes. So the target gets the strength of barracks.
+        bm.buildings.values().forEach(t -> t.hitpoints = t.id.equals(TARGET) ? 900 : t.hitpoints / 10);
         int id = 0;
         for (String type : BUILDINGS) {
-            place(new Building(++id, buildingType(xml, type), TECH));
+            place(new Building(++id, bm.buildings.get(type), TECH));
         }
         surface.placeRoads(TECH, bm);
+        surface.buildings.iterable().forEach(houses::add);
+        target = houses.stream().filter(b -> b.type.id.equals(TARGET)).findFirst().get();
+        defenders();
+    }
+
+    /** A planet of a saved game. */
+    Colony(XElement planet) throws Exception {
+        name = planet.get("id");
+        surface(planet.get("surface-type"), planet.getInt("surface-variant"));
+        Set<String> races = new HashSet<>();
+        for (XElement b : planet.childrenWithName("building")) {
+            races.add(b.get("race"));
+        }
+        PlainTile.load(surface, buildings(races), planet);
+        surface.buildings.iterable().forEach(houses::add);
+        surface.features.removeIf(f -> surface.surfaceCells.hasPavement(f.location));
+        for (Map.Entry<Location, SurfaceEntity> e : surface.basemap.entrySet()) {
+            if (surface.surfaceCells.hasPavement(e.getKey())) {
+                SurfaceEntity se = new SurfaceEntity();
+                se.type = SurfaceEntityType.BASE;
+                se.tile = pavement;
+                e.setValue(se);
+            }
+        }
+    }
+
+    /** All saved games, the newest first. */
+    static List<File> saves() {
+        File[] found = SAVES.listFiles((d, n) -> n.endsWith(".xml.gz"));
+        List<File> all = new ArrayList<>(found == null ? Collections.emptyList() : java.util.Arrays.asList(found));
+        all.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return all;
+    }
+
+    /** The settled planets of a saved game: those of the player first. */
+    static List<XElement> planets(File save) throws Exception {
+        XElement world = XElement.parseXMLGZ(save);
+        String player = world.get("player");
+        List<XElement> all = new ArrayList<>();
+        for (XElement p : world.childrenWithName("planet")) {
+            if (p.has("owner") && p.childElement("building") != null) {
+                all.add(p);
+            }
+        }
+        all.sort(java.util.Comparator.comparing((XElement p) -> p.get("owner").equals(player) ? "" : p.get("owner")).thenComparing(p -> p.get("id")));
+        return all;
+    }
+
+    static XElement medium() throws Exception {
         XElement units = XElement.parseXML(new File(DATA, "battle.xml")).childElement("ground-vehicles");
         XElement found = null;
         for (XElement u : units.childrenWithName("tech")) {
             found = u.get("id").equals("MediumTank") ? u : found;
         }
-        medium = found;
-        for (Building b : surface.buildings.iterable()) {
-            target = b.type.id.equals(TARGET) ? b : target;
-        }
-        defenders();
+        return found;
     }
 
     /** Repairs the tanks of the colony and replaces the lost ones. */
@@ -169,8 +224,20 @@ class Colony {
         return d.exists() ? d : f;
     }
 
-    Tile tile(int width, int height, String name) throws Exception {
-        Tile t = new PlainTile(width, height, ImageIO.read(image(name)));
+    /** Width and height of a PNG picture, from its first bytes. */
+    static int[] size(File png) {
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(png))) {
+            in.readFully(new byte[16]);
+            return new int[] { in.readInt(), in.readInt() };
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException(png + ": " + ex.getMessage(), ex);
+        }
+    }
+
+    final Tile tile(int width, int height, String name) {
+        int[] size = size(image(name));
+        int scale = Math.max(1, Math.round((float) size[0] / ((width - 1) * 30 + (height - 1) * 28 + 56))); // as in Tile
+        Tile t = new PlainTile(width, height, size[0] / scale, size[1] / scale);
         images.put(t, image(name));
         File light = image(name + "_lights");
         if (light.exists()) {
@@ -179,59 +246,74 @@ class Colony {
         return t;
     }
 
-    PlanetType planetType(String type) throws Exception {
-        PlanetType pt = new PlanetType();
-        pt.type = type;
+    /** Loads the map with only the tiles that it uses. */
+    void surface(String type, int variant) throws Exception {
+        XElement map = XElement.parseXML(new File(DATA, "surfaces/" + type + "_" + variant + ".xml"));
+        Map<String, Set<Integer>> used = new HashMap<>();
+        for (XElement t : map.childElement("surface").childrenWithName("tile")) {
+            used.computeIfAbsent(t.get("type"), k -> new HashSet<>()).add(t.getInt("id"));
+        }
+        GalaxyModel gm = new GalaxyModel(null);
         for (XElement p : XElement.parseXML(new File(DATA, "galaxy.xml")).childElement("planets").childrenWithName("planet")) {
-            if (p.get("type").equals(type)) {
+            if (used.containsKey(p.get("type"))) {
+                PlanetType pt = new PlanetType();
+                pt.type = p.get("type");
+                gm.planetTypes.put(pt.type, pt);
                 XElement ts = p.childElement("tileset");
                 for (XElement e : ts.children()) {
                     int from = e.name.equals("tile") ? e.getInt("id") : e.getInt("start");
                     int to = e.name.equals("tile") ? from : e.getInt("end");
                     for (int i = from; i <= to; i++) {
-                        pt.tiles.put(i, tile(e.getInt("width", 1), e.getInt("height", 1), String.format(ts.get("pattern"), i)));
+                        if (used.get(pt.type).contains(i)) {
+                            pt.tiles.put(i, tile(e.getInt("width", 1), e.getInt("height", 1), String.format(ts.get("pattern"), i)));
+                        }
                     }
                 }
             }
         }
-        return pt;
+        surface.parseMap(map, gm, null, null);
     }
 
-    void loadRoads(XElement xml, BuildingModel bm) throws Exception {
+    /** The building types and roads of these peoples. */
+    BuildingModel buildings(Set<String> races) throws Exception {
+        XElement xml = XElement.parseXML(new File(DATA, "buildings.xml"));
+        BuildingModel bm = new BuildingModel(null, false, races);
+        for (String race : races) {
+            loadRoads(xml, bm, race);
+        }
+        for (XElement b : xml.childrenWithName("building")) {
+            BuildingType bt = new BuildingType();
+            bt.id = b.get("id");
+            bt.scaffoldings = Collections.emptyMap();
+            bt.hitpoints = b.childElement("build").getInt("cost");
+            for (XElement u : b.childElement("upgrades").childrenWithName("upgrade")) {
+                bt.upgrades.add(new Upgrade());
+            }
+            for (XElement t : b.childElement("graphics").childrenWithName("tech")) {
+                if (races.contains(t.get("id"))) {
+                    TileSet ts = new TileSet();
+                    ts.normal = tile(t.getInt("width"), t.getInt("height"), t.get("image"));
+                    bt.tileset.put(t.get("id"), ts);
+                }
+            }
+            bm.buildings.put(bt.id, bt);
+        }
+        return bm;
+    }
+
+    void loadRoads(XElement xml, BuildingModel bm, String race) {
         XElement roads = xml.childElement("roads");
         Map<RoadType, Tile> tiles = new HashMap<>();
         Map<Tile, RoadType> types = new HashMap<>();
         for (XElement e : roads.childrenWithName("layout")) {
             RoadType rt = RoadType.getByIndex(e.getInt("index"));
-            String name = String.format(roads.childElement("graphics").get("base"), TECH, e.get("id"));
+            String name = String.format(roads.childElement("graphics").get("base"), race, e.get("id"));
             Tile t = tile(1, 1, name);
             tiles.put(rt, t);
             types.put(t, rt);
         }
-        bm.roadTiles.put(TECH, tiles);
-        bm.tileRoads.put(TECH, types);
-    }
-
-    BuildingType buildingType(XElement xml, String id) throws Exception {
-        for (XElement b : xml.childrenWithName("building")) {
-            if (b.get("id").equals(id)) {
-                for (XElement t : b.childElement("graphics").childrenWithName("tech")) {
-                    if (t.get("id").equals(TECH)) {
-                        BuildingType bt = new BuildingType();
-                        bt.id = id;
-                        bt.scaffoldings = Collections.emptyMap();
-                        // The old game takes a tenth of the price: a power plant is then stronger than a fortress and one tank
-                        // shoots at it for six minutes. So the target gets the strength of barracks.
-                        bt.hitpoints = id.equals(TARGET) ? 900 : b.childElement("build").getInt("cost") / 10;
-                        TileSet ts = new TileSet();
-                        ts.normal = tile(t.getInt("width"), t.getInt("height"), t.get("image"));
-                        bt.tileset.put(TECH, ts);
-                        return bt;
-                    }
-                }
-            }
-        }
-        throw new IllegalArgumentException("Unknown building " + id);
+        bm.roadTiles.put(race, tiles);
+        bm.tileRoads.put(race, types);
     }
 
     /** Find a free place near the middle, with a one cell border for the road. */
@@ -243,6 +325,7 @@ class Colony {
         }
         b.location = Location.of(p.x + 1, p.y - 1);
         b.hitpoints = b.type.hitpoints;
+        b.buildProgress = b.type.hitpoints;
         surface.placeBuilding(t, b.location.x, b.location.y, b);
     }
 
@@ -254,12 +337,14 @@ class Colony {
     /** A road cell in front of the colony hub, away from the other tanks. */
     Location parking() {
         Building hub = surface.buildings.iterable().iterator().next();
-        for (int i = 0; ; i++) {
-            Location l = Location.of(hub.location.x + 1 + 2 * tanks.size() + i, hub.location.y - hub.tileset.normal.height);
+        int first = 1 + 2 * tanks.size();
+        for (int i = 0; i < 400; i++) { // to the right of the last tank, then from the left end of the road
+            Location l = Location.of(hub.location.x + (i < 200 ? first + i : first + i - 400), hub.location.y - hub.tileset.normal.height);
             if (isRoad(l) && isPassable(l, null)) {
                 return l;
             }
         }
+        throw new IllegalStateException("No free road at the colony hub");
     }
 
     boolean isPassable(Location l, Tank who) {
@@ -532,7 +617,7 @@ class Colony {
 
     /** Self-check without a window: gradlew -p colony-test selfCheck. */
     public static void main(String[] args) throws Exception {
-        Colony c = new Colony("earth", 1);
+        Colony c = new Colony();
         assert c.surface.buildings.size() == BUILDINGS.length;
         assert c.tanks.size() == DEFENDERS && !c.tanks.get(0).cell().equals(c.tanks.get(1).cell());
         List<Location> roads = new ArrayList<>();
@@ -587,5 +672,27 @@ class Colony {
                 c.alive(0), c.alive(1), c.target.hitpoints, c.target.type.hitpoints, c.result);
         }
         System.out.println("OK: " + BUILDINGS.length + " buildings, " + roads.size() + " road cells, " + arrived + " of 60 drives arrived");
+        if (saves().isEmpty()) {
+            System.out.println("NOT CHECKED: no saved games in " + SAVES);
+            return;
+        }
+        int planets = 0;
+        int most = 0;
+        for (XElement p : planets(saves().get(0))) {
+            Colony k = new Colony(p);
+            int wanted = 0;
+            for (XElement b : p.childrenWithName("building")) {
+                wanted++;
+            }
+            assert k.houses.size() == wanted : k.name + " has " + k.houses.size() + " of " + wanted + " buildings";
+            assert k.surface.buildingmap.keySet().stream().anyMatch(k::isRoad) : k.name + " has no roads";
+            for (Building b : k.houses) {
+                assert detail(k.images.get(b.tileset.normal)).getPath().startsWith("details") : "no sharp picture of " + b.type.id + " " + b.race;
+                assert k.surface.basemap.containsKey(b.location) : k.name + ": " + b.type.id + " is outside of the map";
+            }
+            planets++;
+            most = Math.max(most, wanted);
+        }
+        System.out.println("OK: " + planets + " planets of the newest saved game, up to " + most + " buildings");
     }
 }

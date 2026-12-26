@@ -185,7 +185,7 @@ class Effects implements Colony.Show {
     }
 
     int number(Building b) {
-        return java.util.Arrays.asList(Colony.BUILDINGS).indexOf(b.type.id);
+        return view.colony.houses.indexOf(b);
     }
 
     // ---- time ----
@@ -222,14 +222,21 @@ class Effects implements Colony.Show {
         emit += dt;
         boolean now = emit > .11f;
         emit = now ? 0 : emit;
-        for (Building b : view.colony.surface.buildings.iterable()) {
-            int n = number(b);
-            if (hurt[n] > 1) {
+        for (int n = 0; n < view.colony.houses.size(); n++) {
+            Building b = view.colony.houses.get(n);
+            if (b.buildProgress < b.type.hitpoints) {
+                hurt[n] = (float) b.buildProgress / b.type.hitpoints - 1;
+            } else if (hurt[n] > 1) {
                 hurt[n] = Math.min(2, hurt[n] + dt / 3);
             } else {
                 hurt[n] = 1 - (float) b.hitpoints / b.type.hitpoints;
             }
-            if (now && hurt[n] > .04f) {
+            if (now && hurt[n] > .04f && !fires()) { // damaged long ago: a thin thread of smoke
+                if (MathUtils.random() < .25f * hurt[n]) {
+                    float[] f = fire(n, 0);
+                    smoke(view.after(number(b)), f[0], f[1], f[2] + 12, random(9, 14), random(4, 6), 0, random(.05f, .13f));
+                }
+            } else if (now && hurt[n] > .04f) {
                 int slot = view.after(number(b));
                 float[] f = fire(n, MathUtils.random(flames(n) - 1));
                 float big = Math.min(1, hurt[n]);
@@ -250,6 +257,11 @@ class Effects implements Colony.Show {
                 smoke(view.slot(t.x, t.y), ColonyTest.gx(t.x, t.y) + random(-6, 6), ColonyTest.gy(t.x, t.y, 0), 8, random(9, 14), random(2.5f, 4.5f), 0, random(.07f, .15f));
             }
         }
+    }
+
+    /** Only a battle sets buildings on fire. In a saved game the damage may be days old. */
+    boolean fires() {
+        return view.colony.target != null;
     }
 
     /** How many places of a building burn. */
@@ -344,7 +356,7 @@ class Effects implements Colony.Show {
 
     /** The flames of a building, right after its picture. */
     void burning(int house) {
-        if (hurt[house] < .04f) {
+        if (hurt[house] < .04f || !fires()) {
             return;
         }
         for (int i = 0; i < flames(house); i++) {
@@ -391,7 +403,7 @@ class Effects implements Colony.Show {
         }
         float power = .12f + .95f * night;
         for (int h = 0; h < hurt.length && n < end; h++) {
-            if (hurt[h] > .04f) {
+            if (hurt[h] > .04f && fires()) {
                 ColonyTest.Block b = view.houses[h];
                 // breathes slowly: quick flicker over a large area can harm people
                 float breath = .85f + .15f * MathUtils.sin(view.seconds * 5 + h) * MathUtils.sin(view.seconds * 3.1f);

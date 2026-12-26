@@ -54,6 +54,7 @@ class Panels {
         hand = null;
         selected = null;
         steps = -1;
+        view.battle.choice = null;
     }
 
     Rules rules() {
@@ -154,7 +155,7 @@ class Panels {
     // ---- drawing ----
 
     String help() {
-        return rules() == null ? "Only your own planets can be built on." : "B: build    Click: select or put down    Shift+click: put down more    Right click or Esc: cancel    U: upgrade    H: repair    O: on/off    Backspace: demolish";
+        return rules() == null ? "" : "B: build    Click: select or put down    Shift+click: put down more    Right click or Esc: cancel    U: upgrade    H: repair    O: on/off    Backspace: demolish";
     }
 
     /** On the map: the floor of the selected building, or the building in the hand with its road. */
@@ -248,7 +249,10 @@ class Panels {
 
     void draw() {
         buttons.clear();
-        if (rules() == null) {
+        if (view.battle.choice != null) {
+            view.battle.list();
+        }
+        if (rules() == null || view.colony.war.fighting()) {
             return;
         }
         if (!rules().mine()) {

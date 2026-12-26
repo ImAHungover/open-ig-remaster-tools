@@ -16,14 +16,17 @@ import hu.openig.model.PlanetType;
 import hu.openig.model.Player;
 import hu.openig.model.ResourceAllocationStrategy;
 import hu.openig.model.TaxLevel;
+import hu.openig.model.Trait;
+import hu.openig.model.TraitKind;
 import hu.openig.model.World;
 import hu.openig.scripting.EmptyScripting;
 import hu.openig.utils.XElement;
 
 import java.lang.reflect.Proxy;
+import java.util.List;
 
 /**
- * One planet of the player in an otherwise empty world of the old game, so that its own code builds, repairs, shares
+ * One planet in an otherwise empty world of the old game, so that its own code builds, repairs, shares
  * workers and energy and counts the money. In this package because the old game keeps its simulation step to itself.
  */
 public class Rules {
@@ -34,12 +37,13 @@ public class Rules {
     public final Player player;
     /** What the other planets of the player bring in a day. shortcut: as it was in the saved game, run them too once there is a star map. */
     public final double others;
-    final World world;
+    public final World world;
+    private final Configuration config;
     final int planets;
 
     public Rules(XElement xplanet, PlanetSurface surface, BuildingModel model, XElement galaxy) {
         XElement xworld = xplanet.parent;
-        Configuration config = new Configuration("");
+        config = new Configuration("");
         world = new World(nobody(GameEnvironment.class, config)) {
             {
                 idSequence.set(xworld.getInt("id-sequence"));
@@ -57,10 +61,8 @@ public class Rules {
             }
         };
 
-        player = new Player(world, xplanet.get("owner"));
-        player.ai = nobody(AIManager.class, config);
+        player = somebody(xworld.get("player"), "human"); // the campaign knows no other player
         player.isMainPlayer = true;
-        player.race = "human"; // the campaign knows no other player
         player.policeRatio = 5;
         world.player = player;
         for (XElement p : xworld.childrenWithName("player")) {
@@ -73,8 +75,8 @@ public class Rules {
         planet.type = new PlanetType();
         planet.type.type = xplanet.get("surface-type");
         planet.surface = surface;
-        planet.owner = player;
         planet.race = xplanet.get("race");
+        planet.owner = player.id.equals(xplanet.get("owner")) ? player : somebody(xplanet.get("owner"), planet.race);
         planet.quarantineTTL = xplanet.getInt("quarantine-ttl", 0);
         planet.allocation = ResourceAllocationStrategy.valueOf(xplanet.get("allocation"));
         planet.tax = TaxLevel.valueOf(xplanet.get("tax"));
@@ -88,13 +90,26 @@ public class Rules {
         int n = 0;
         double income = 0;
         for (XElement p : xworld.childrenWithName("planet")) {
-            if (player.id.equals(p.get("owner", null))) {
+            if (p != xplanet && player.id.equals(p.get("owner", null))) {
                 n++;
-                income += p == xplanet ? 0 : p.getDouble("tax-income") + p.getDouble("trade-income");
+                income += p.getDouble("tax-income") + p.getDouble("trade-income");
             }
         }
-        planets = n;
+        planets = n + 1;
         others = income;
+    }
+
+    /** Another player. shortcut: of the traits only the one that counts on the ground, read them all when a planet of such a player is simulated. */
+    public Player somebody(String id, String race) {
+        Player p = new Player(world, id);
+        p.ai = nobody(AIManager.class, config);
+        p.race = race;
+        if (List.of("Garthog", "Sullep", "Dargslan").contains(id)) { // players.xml: they never surrender
+            Trait t = new Trait();
+            t.kind = TraitKind.SURRENDER;
+            p.traits.add(t);
+        }
+        return p;
     }
 
     /** Somebody who does nothing and only knows the settings. */

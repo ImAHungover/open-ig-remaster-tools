@@ -23,7 +23,7 @@ sourceSets { main { java { srcDirs = ['src'] }; resources { srcDirs = ['shaders'
 application {
     mainClass = 'ColonyTest'
     // headless: the old classes only read pictures with AWT; a real AWT would block GLFW on macOS
-    applicationDefaultJvmArgs = ['-Xmx128m', '-XX:+UseSerialGC', '-Djava.awt.headless=true', '--enable-native-access=ALL-UNNAMED']
+    applicationDefaultJvmArgs = ['-Xmx128m', '-XX:+UseSerialGC', '-XX:MinHeapFreeRatio=10', '-XX:MaxHeapFreeRatio=20', '-Djava.awt.headless=true', '--enable-native-access=ALL-UNNAMED']
     if (project.hasProperty('mark')) {
         applicationDefaultJvmArgs += "-Dmark=$mark" // names the window, see .claude/skills/colony-test/scripts/window.sh
     }

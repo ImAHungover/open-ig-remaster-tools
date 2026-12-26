@@ -1,14 +1,15 @@
 ---
 name: colony-test
-description: Work on the 2.5D colony test in colony-test/ (libGDX, Java, GLSL shaders), the trial for a possible new version of Imperium Galactica. Use it whenever the user wants to start, change, fix, speed up, measure or photograph the colony test, or talks about its light, shadows, rain, roads, cars, lamps, water, smoke, trees, tanks or sharper pictures, or about adding a battle or 3D models to it, or about a 2.5D or libGDX remake, even if they only say "the test", "the colony" or "the new version". Not for the cutscene videos (docs/VIDEO_REMASTER_TRACKER.md) or the screens of the current game in open-ig/.
+description: Work on the 2.5D colony test in colony-test/ (libGDX, Java, GLSL shaders), the trial for a possible new version of Imperium Galactica. Use it whenever the user wants to start, change, fix, speed up, measure or photograph the colony test, or talks about its light, shadows, rain, roads, cars, lamps, water, smoke, trees, tanks, vehicles, guns, battles, sounds or sharper pictures, or about adding 3D models to it, or about a 2.5D or libGDX remake, even if they only say "the test", "the colony" or "the new version". Not for the cutscene videos (docs/VIDEO_REMASTER_TRACKER.md) or the screens of the current game in open-ig/.
 ---
 
 # Colony test
 
 A small, separate program that answers one question: can the current HD pictures and the old game's
 rules become a modern 2.5D game? It draws a colony with real light, shadows, weather and traffic: either the
-showcase city, made up for the test, with tanks and a battle, or any planet from one of the user's saved games.
+showcase city, made up for the test, or any planet from one of the user's saved games.
 On the player's own planets one can build, upgrade, repair, switch off and demolish, with money, energy and workers.
+On every planet there can be a full ground battle: attack a foreign one, or let another people attack an own one.
 
 **Agreed frame.** Keep to it unless the user changes it:
 - Steady 60 frames per second and under 1 GB of memory on this Mac.
@@ -21,17 +22,19 @@ On the player's own planets one can build, upgrade, repair, switch off and demol
 
 | File | Holds |
 |---|---|
-| `src/Colony.java` | The colony: map, buildings, roads, tanks, path search and fighting with the old rules, for the showcase city or a planet of a saved game. No randomness. Building: `choice`, `build`, `upgrade`, `demolish`, `turn`, `pass`. Also `selfCheck`, which plays two whole battles, reads every planet of the newest save and builds on each of the player's. |
+| `src/Colony.java` | The colony: map, buildings, roads, the armies that can fight (`armies`, `battle`). Building: `choice`, `build`, `upgrade`, `demolish`, `turn`, `pass`. Also `selfCheck`, which reads every planet of every save, builds on each of the player's and fights 81 battles, without a window. |
 | `src/hu/openig/mechanics/Rules.java` | One planet in an otherwise empty `World` of the old game, so that its own `Planet`, `Simulator` and `Allocator` do the counting |
+| `src/hu/openig/screen/items/GroundWar.java` | The battle rules. It extends the old game's own `PlanetScreen`, whose vehicles, guns, rockets, mines and computer player it runs without a window |
+| `src/Battle.java` | Vehicles, guns, shells and wrecks on the screen, their sounds, and the player's orders |
 | `src/Panels.java` | Building with the mouse: list, building in the hand, info panel, money and supplies |
-| `src/ColonyTest.java` | Drawing, camera, keys, traffic, weather, the list of planets, the two picture runs (`script`, `tour`) |
+| `src/ColonyTest.java` | Drawing, camera, keys, traffic, weather, the list of planets, the picture runs (`script`, `tour`, `planetBattle`) |
 | `src/Effects.java` | What a battle leaves behind: explosions, smoke, sparks, fires, their light, burnt ground, damage of buildings |
 | `src/hu/openig/model/PlainTile.java` | Lets the old rules use tiles without loading AWT pictures |
 | `shaders/lit.frag` | Nearly all light: sun and building shadows, lamps, wet reflections, ground, asphalt, water, mist |
 | `shaders/fire.frag` | Fireballs, flames and shock waves, made of noise, so they need no pictures |
 | `shaders/glow.frag`, `bright`, `blur`, `final` | Lit windows, bloom, rain, film colours |
 | `shaders/noise.glsl` | Put in front of every shader; `noise()` reads a texture on unit 3 |
-| `make_details.py` | Makes `details/`: Real-ESRGAN for the buildings of all 8 peoples, tall landscape of all 7 kinds of planet, tanks, ships; drawn roads, cars, lamps, smoke. Makes only what is missing, so it can be stopped and started. |
+| `make_details.py` | Makes `details/`: Real-ESRGAN for the buildings of all 8 peoples, tall landscape of all 7 kinds of planet, all vehicles and guns, ships; drawn roads, cars, lamps, smoke. Makes only what is missing, so it can be stopped and started. |
 
 `details/`, `shots/` and `build/` are gitignored and can be made again.
 
@@ -44,7 +47,7 @@ sh open-ig/gradlew -p colony-test run                       # the user's own sta
 sh .claude/skills/colony-test/scripts/window.sh open        # start it yourself; prints a mark
 sh .claude/skills/colony-test/scripts/window.sh close MARK  # close that window
 sh .claude/skills/colony-test/scripts/window.sh list        # who has what open, with memory
-sh .claude/skills/colony-test/scripts/check.sh              # rules, clicks, pictures, speed, memory; "city" or "planets" for one half
+sh .claude/skills/colony-test/scripts/check.sh              # rules, clicks, pictures, speed, memory; "rules", "city", "planets" or "battles" for one part
 uv run --offline --with opencv-python-headless python3 colony-test/make_details.py   # 25 minutes from nothing
 ```
 
@@ -55,11 +58,13 @@ If the jar is missing: `sh open-ig/gradlew -p open-ig jar`.
 Special cases (damaged, unfinished, crowded planets): put a changed copy of a save into an empty folder and start with
 `JAVA_TOOL_OPTIONS=-Dsaves=FOLDER`.
 
-Keys: P list of planets (Left/Right for older and newer saves), drag to move, wheel to zoom, left click selects a tank, right click sends it, T time of day,
-N +2 hours, R rain, E effects on or off.
+Keys: P list of planets (Left/Right for older and newer saves), drag to move, wheel to zoom, T time of day,
+N +2 hours, R rain, E effects on or off, M sound.
 Own planets: B list of buildings, click selects or puts down (Shift: several), right click or Esc cancels, U upgrade, H repair, O on/off,
 Backspace demolish, F six times faster (about the normal speed of the old game).
-Battle (showcase city): B starts it (again), A gives orders to all tanks or one, right click on an enemy attacks it.
+Battle: G list of armies (in the showcase city also B), left click selects (Shift: more), A all, right click drives or attacks a vehicle
+or a building, Shift + right click fights on the way, S stop, X lays a mine or blows up a kamikaze tank, Q leaves a foreign planet,
+K lets the computer lead.
 
 ## Windows belong to whoever opened them
 
@@ -73,7 +78,7 @@ say that the speeds are too low because of it, or ask the user to close it.
 
 1. Look at `shots/close.jpg` before planning. Faults hide in the zoomed-out sheets.
 2. Change one thing at a time in the shader or in `make_details.py`.
-3. Run `check.sh`, then look at `close.jpg`, `battle.jpg`, `sheet0.jpg` and `sheet1.jpg` with your own eyes.
+3. Run `check.sh`, then look at `close.jpg`, `battle.jpg`, `war.jpg`, `sheet0.jpg` and `sheet1.jpg` with your own eyes.
    A shader that compiles can still look wrong.
 4. Compare with the numbers below. A drop needs a reason.
 5. For the user: a before/after picture from the same places, the measured numbers, and what you
@@ -83,15 +88,16 @@ Last measured on an M4 Pro at 2560x1440 (26 December 2026), nothing else on the 
 
 | | Frames per second | Slowest 1 % |
 |---|---|---|
-| Showcase city, evening | 163 | 10.1 ms |
-| Night with rain | 230 | 8.4 ms |
-| Effects off | 540 | 5.3 ms |
-| Battle, evening | 157 | 10.3 ms |
-| Biggest planet (46 buildings), evening | 98 | 14.2 ms |
-| Small own planet (19 buildings), evening | 146 | 11.3 ms |
+| Showcase city, evening | 147 | 11.5 ms |
+| Night with rain | 199 | 9.5 ms |
+| Effects off | 503 | 4.3 ms |
+| Battle in the showcase city, evening | 150 to 240 | 9 to 11 ms |
+| Biggest planet (46 buildings), evening | 99 | 12.1 ms |
+| Small own planet (19 buildings), evening | 147 | 11.5 ms |
+| Battles on planets, about 20 vehicles | 149 to 206 | 9 to 12 ms |
 
-Memory: showcase city 783 MB, 795 MB at the highest moment; tour of 7 planets with building 769 MB, 908 MB at the
-highest moment. Changing the planet must not make it grow. Taking a building in the hand whose picture is not loaded
+Memory at the highest moment: showcase city 903 MB, tour of 7 planets with building 958 MB, four battles on four planets one after the
+other 969 MB. **That is close to the limit of 1 GB**, so new pictures need room made for them first. Taking a building in the hand whose picture is not loaded
 yet stops the picture for up to 0.35 s; putting it down takes 4 ms.
 
 ## Geometry
@@ -119,13 +125,13 @@ do this already.
 **Light on many buildings**
 - Going through all buildings and lamps for each pixel is too slow with 46 buildings. `lists()` cuts the screen into
   40 x 24 patches and writes down for each which buildings and lamps can reach it; `item(k)` in `lit.frag` reads that.
-  This also made the showcase city about one and a half times as fast. Lists hold 24 each; the longest so far is 15. The picture runs stop when one is too short.
+  This also made the showcase city about one and a half times as fast. Lists hold 24 buildings and 32 lamps; the longest so far are 15 and 23. The picture runs stop when one is too short.
 - Writing to a texture (`glTexSubImage2D`) needs it bound in the active unit. In the wrong order the lists landed in
   the shadow picture, and the city got striped shadows without any error message.
 
 **Saved games**
 - `hp` and `build` count in money (the price), not in the points of a battle. `build` below the price means unfinished: it is drawn rising from the ground.
-- At the start of the story Achilles is badly damaged. Damage from a save shows as soot and thin smoke; flames belong to battles (`fires()`).
+- At the start of the story Achilles is badly damaged. Damage from a save shows as soot and thin smoke; flames belong to buildings hit in a battle (`fires(n)`).
 - Paved cells are kept as landscape features with their own tile; the yellow frames in them are right.
 
 **Building**
@@ -152,13 +158,20 @@ do this already.
 - Trees on one cell stand up, so they are blocks in the drawing order, not flat ground. Skip those
   on cells where a building stands.
 
-**Rules**
-- `parking()` once searched the whole number range for the sixth tank and cost 7 seconds at every start. Bound such loops.
-- The old path search looks at the whole map (up to 25 ms) when the goal can't be reached. `free()` gives it
-  the nearest free cell instead; the longest step in a battle is then 0.6 ms.
-- The fusion plant has 900 points instead of the old 2400, or one tank shoots at it for six minutes.
-- Six defenders against five attackers: left alone the colony wins, running away loses. After changes to
-  tanks or map, read the two battle lines of `selfCheck` again; one tank more or less turns the result.
+**Battles**
+- `GroundwarManager` in the old game is unfinished. The real rules are in `PlanetScreen`, so `GroundWar` extends that.
+  Don't give a method there a name that `PlanetScreen` has: an own `attack(unit, building)` once replaced the old one, and battles never ended.
+- The damage of a shot counts about 0.3 s after `fired`. The shells on the screen only show it; they decide nothing.
+- Guns exist only during a battle. In peace the garrison is parked by `deploy()`.
+- A computer attacker that has only helpers left (radar, mine layer, paralizer) retreats, or the battle never ends.
+- Army sizes come from `fair`, so that both sides have a chance. The garrison is filled up to 8 vehicles, because most planets in the saves
+  have none or few. What the player has researched in the newest save (light tanks) mostly loses against alien fortresses; the list also
+  offers all human vehicles and the alien ones.
+- After a change to rules or armies read the "battles on them" line of `selfCheck`: about half should be won by the attackers.
+- Vehicles have their own texture (4096 x 2048, made at the first battle or garrison). Only sheets in use go in.
+- A fallen building stays in `ruins`; `houses` holds it too, sorted by `id`, so that the numbers of the others don't change.
+- Not more than one headlight where vehicles stand close together, or a patch gets more lamps than its list holds.
+- Sound is off in the picture runs; they only check that all 14 files load and play, at volume 0.
 
 **Machine**
 - `realesrgan` or another program on the graphics chip halves the speeds. Look with `pgrep -fl realesrgan`,
@@ -172,11 +185,10 @@ do this already.
 
 ## Road map
 
-Step 1, any planet of a saved game, and step 2, building, are done. The next ones start only on the user's yes:
-3. Whole ground battles on real planets: all vehicles, turrets, sounds.
+Step 1, any planet of a saved game, step 2, building, and step 3, whole ground battles, are done. The next one starts only on the user's yes:
 4. The other screens: star map, space battles, research, videos.
 
-Known limits: it rains on moons and ice planets too, human cars and lamps stand in alien cities, and the list shows
+Known limits: battles change nothing in the save and are lost when another planet is opened; it rains on moons and ice planets too, human cars and lamps stand in alien cities, and the list shows
 all planets, also those the player has not found yet.
 
 Ideas only: one tank as a real 3D model, the same test in jMonkeyEngine for comparison.

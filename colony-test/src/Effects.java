@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** What a battle leaves in the air and on the ground: explosions, sparks, smoke, fire, light and burnt earth. */
-class Effects implements Colony.Show {
+class Effects {
     static final int BALL = 0, WAVE = 1, SMOKE = 2, SPARK = 3;
     /** The strongest lights that lit.frag gets. */
     static final int LIGHTS = 8;
@@ -22,6 +22,7 @@ class Effects implements Colony.Show {
 
     static class Light {
         float x, y, radius, power, life, age;
+        float[] color = FIRE;
     }
 
     final ColonyTest view;
@@ -31,8 +32,8 @@ class Effects implements Colony.Show {
     final List<float[]> burns = new ArrayList<>();
     /** The damage of each building: 0 = none, 1 = lost, up to 2 while it falls. */
     final float[] hurt = new float[ColonyTest.HOUSES];
-    /** The tank that was destroyed last. */
-    Colony.Tank last;
+    /** The cell of the vehicle that was destroyed last. */
+    double[] last;
     private float emit;
 
     Effects(ColonyTest view) {
@@ -62,7 +63,7 @@ class Effects implements Colony.Show {
         p.life = life;
         p.age = -delay;
         p.seed = MathUtils.random();
-        if (puffs.size() < 1500) { // shortcut: new ones are dropped when full, raise it for battles with more than about 20 tanks
+        if (puffs.size() < 1500) { // new ones are dropped when full
             puffs.add(p);
         }
         return p;
@@ -75,7 +76,7 @@ class Effects implements Colony.Show {
         p.tone = tone;
     }
 
-    void light(float x, float y, float radius, float power, float life) {
+    Light light(float x, float y, float radius, float power, float life) {
         Light l = new Light();
         l.x = x;
         l.y = y;
@@ -83,6 +84,7 @@ class Effects implements Colony.Show {
         l.power = power;
         l.life = life;
         lights.add(l);
+        return l;
     }
 
     void sparks(int slot, float x, float y, float up, int n, float speed) {
@@ -109,51 +111,55 @@ class Effects implements Colony.Show {
         }
     }
 
-    // ---- what the rules report ----
+    // ---- what happens in a battle ----
 
-    /** Where a shell hits or leaves: x, y and height. */
-    float[] muzzle(Colony.Tank t) {
-        return new float[] { ColonyTest.gx(t.x, t.y) + (float) Math.cos(t.angle) * 25, ColonyTest.gy(t.x, t.y, 0) + (float) Math.sin(t.angle) * 17, 8 };
-    }
-
-    float[] goal(Colony.Shot s) {
-        float up = s.building == null ? 6 : 6 + s.number * 13 % 40;
-        return new float[] { ColonyTest.gx(s.x1, s.y1), ColonyTest.gy(s.x1, s.y1, 0) + (s.building == null ? 0 : 6), up };
-    }
-
-    @Override
-    public void fired(Colony.Shot s) {
-        float[] m = muzzle(s.from);
-        int slot = view.slot(s.from.x, s.from.y);
-        add(BALL, slot, m[0], m[1], m[2], 13, 60, .16f, 0);
-        add(BALL, slot, m[0] + (float) Math.cos(s.from.angle) * 6, m[1] + (float) Math.sin(s.from.angle) * 4, m[2], 8, 40, .13f, 0);
+    /** The fire in front of a gun that looks to c, s. */
+    void muzzle(int slot, float x, float y, float up, float c, float s, float size) {
+        add(BALL, slot, x, y, up, 13 * size, 60 * size, .16f, 0);
+        add(BALL, slot, x + c * 6, y + s * 4, up, 8 * size, 40 * size, .13f, 0);
         for (int i = 0; i < 2; i++) {
-            smoke(slot, m[0], m[1], m[2], random(6, 10), random(.7f, 1.3f), .05f, .5f);
+            smoke(slot, x, y, up, random(6, 10) * size, random(.7f, 1.3f), .05f, .5f);
         }
-        light(m[0], m[1], 52, .8f, .16f);
+        if (lights.size() < 5) { // not a flash for every shot of a big battle
+            light(x, y, 52, .8f, .16f);
+        }
     }
 
-    @Override
-    public void hit(Colony.Shot s) {
-        float[] g = goal(s);
-        int slot = s.building == null ? view.slot(s.x1, s.y1) : view.after(number(s.building));
-        add(BALL, slot, g[0], g[1], g[2], s.building == null ? 13 : 18, 44, .34f, 0);
-        sparks(slot, g[0], g[1], g[2], 5, 55);
-        smoke(slot, g[0], g[1], g[2], random(8, 13), random(1, 1.8f), .08f, s.building == null ? .25f : .45f);
-        light(g[0], g[1], 60, .9f, .22f);
+    void hit(int slot, float x, float y, float up, boolean wall, float size) {
+        add(BALL, slot, x, y, up, (wall ? 18 : 13) * size, 44 * size, .34f, 0);
+        sparks(slot, x, y, up, 5, 55);
+        smoke(slot, x, y, up, random(8, 13) * size, random(1, 1.8f), .08f, wall ? .45f : .25f);
+        if (lights.size() < 5) {
+            light(x, y, 60, .9f, .22f);
+        }
     }
 
-    @Override
-    public void died(Colony.Tank t) {
-        float x = ColonyTest.gx(t.x, t.y);
-        float y = ColonyTest.gy(t.x, t.y, 0);
-        int slot = view.slot(t.x, t.y);
+    /** A rocket or a mine. */
+    void burst(int slot, float x, float y, float size) {
+        explosion(slot, x, y, 0, size, 0);
+        sparks(slot, x, y, 4, 10, 80);
+        light(x, y, 120, 1.4f, .5f);
+        burns.add(new float[] { x, y, random(34, 46) });
+    }
+
+    /** A vehicle is destroyed on this cell. */
+    void lost(double cx, double cy) {
+        float x = ColonyTest.gx(cx, cy);
+        float y = ColonyTest.gy(cx, cy, 0);
+        int slot = view.slot(cx, cy);
         explosion(slot, x, y, 0, 1, 0);
         add(WAVE, 0, x, y, 0, 30, 190, .55f, 0);
         sparks(slot, x, y, 4, 22, 95);
         light(x, y, 190, 2.4f, .8f);
         burns.add(new float[] { x, y, random(58, 72) });
-        last = t;
+        last = new double[] { cx, cy };
+    }
+
+    /** The answer of a rocket jammer. */
+    void pulse(float x, float y, float[] rgb) {
+        add(WAVE, 0, x, y, 0, 40, 210, .7f, 0);
+        Light l = light(x, y, 110, 1.1f, .6f);
+        l.color = rgb;
     }
 
     /** The dust of a building that is taken down. */
@@ -170,8 +176,7 @@ class Effects implements Colony.Show {
         }
     }
 
-    @Override
-    public void fell(Building b) {
+    void fell(Building b) {
         int w = b.tileset.normal.width;
         int h = b.tileset.normal.height;
         int slot = view.after(number(b));
@@ -195,7 +200,6 @@ class Effects implements Colony.Show {
         sparks(slot, mx, my, 30, 60, 130);
         light(mx, my, 420, 2.2f, 2.6f);
         burns.add(new float[] { mx, my, w * 78 });
-        hurt[number(b)] = 1.001f;
     }
 
     int number(Building b) {
@@ -238,7 +242,10 @@ class Effects implements Colony.Show {
         emit = now ? 0 : emit;
         for (int n = 0; n < view.colony.houses.size(); n++) {
             Building b = view.colony.houses.get(n);
-            if (b.buildProgress < b.type.hitpoints) {
+            Double ruin = view.colony.war.ruins.get(b);
+            if (ruin != null) {
+                hurt[n] = 1.001f + Math.min(.999f, ruin.floatValue() / 3);
+            } else if (b.buildProgress < b.type.hitpoints) {
                 float want = (float) b.buildProgress / b.type.hitpoints - 1;
                 hurt[n] = hurt[n] >= 0 ? want : hurt[n] + (want - hurt[n]) * Math.min(1, dt * 3); // grows without jumps
                 if (now && b.enabled && MathUtils.random() < .16f) { // a little dust from the site
@@ -246,12 +253,10 @@ class Effects implements Colony.Show {
                     float y = b.location.y - random(0, b.height() - 1);
                     smoke(view.after(n), ColonyTest.gx(x, y), ColonyTest.gy(x, y, 0), 2, random(9, 15), random(1.5f, 3), 0, random(.42f, .6f));
                 }
-            } else if (hurt[n] > 1) {
-                hurt[n] = Math.min(2, hurt[n] + dt / 3);
             } else {
                 hurt[n] = 1 - (float) b.hitpoints / b.type.hitpoints;
             }
-            if (now && hurt[n] > .04f && !fires()) { // damaged long ago: a thin thread of smoke
+            if (now && hurt[n] > .04f && !fires(n)) { // damaged long ago: a thin thread of smoke
                 if (MathUtils.random() < .25f * hurt[n]) {
                     float[] f = fire(n, 0);
                     smoke(view.after(number(b)), f[0], f[1], f[2] + 12, random(9, 14), random(4, 6), 0, random(.05f, .13f));
@@ -259,7 +264,7 @@ class Effects implements Colony.Show {
             } else if (now && hurt[n] > .04f) {
                 int slot = view.after(number(b));
                 float[] f = fire(n, MathUtils.random(flames(n) - 1));
-                float big = Math.min(1, hurt[n]);
+                float big = Math.min(1, hurt[n]) * view.battle.embers;
                 for (int i = 0; i < 1 + 2 * big; i++) { // most of it from three places, so that it rises in columns
                     f = fire(n, MathUtils.random(Math.min(3, flames(n)) - 1));
                     smoke(slot, f[0] + random(-6, 6), f[1], f[2] + 12, random(15, 21) + 15 * big, random(4, 7), 0, random(.05f, .13f));
@@ -272,16 +277,11 @@ class Effects implements Colony.Show {
                 }
             }
         }
-        for (Colony.Tank t : view.colony.tanks) {
-            if (now && t.hp <= 0 && t.dead < 13 && MathUtils.random() < .6f) {
-                smoke(view.slot(t.x, t.y), ColonyTest.gx(t.x, t.y) + random(-6, 6), ColonyTest.gy(t.x, t.y, 0), 8, random(9, 14), random(2.5f, 4.5f), 0, random(.07f, .15f));
-            }
-        }
     }
 
     /** Only a battle sets buildings on fire. In a saved game the damage may be days old. */
-    boolean fires() {
-        return view.colony.target != null;
+    boolean fires(int house) {
+        return view.battle.embers > .02f && house < view.colony.houses.size() && view.colony.war.hit.contains(view.colony.houses.get(house));
     }
 
     /** How many places of a building burn. */
@@ -309,7 +309,7 @@ class Effects implements Colony.Show {
     void burnt() {
         view.batch.setShader(null);
         for (float[] b : burns) {
-            view.batch.setColor(0, 0, 0, .62f);
+            view.batch.setColor(0, 0, 0, .5f);
             view.batch.draw(view.puff, b[0] - b[2] / 2, b[1] - b[2] * .27f, b[2], b[2] * .54f);
             view.batch.draw(view.puff, b[0] - b[2] * .3f, b[1] - b[2] * .15f, b[2] * .6f, b[2] * .3f);
         }
@@ -325,10 +325,23 @@ class Effects implements Colony.Show {
         }
     }
 
-    /** All that hangs in the air at this place of the drawing order: first the smoke, then what glows. */
+    /** Before the first draw of a picture. */
+    void sort() {
+        puffs.sort(java.util.Comparator.comparingInt(p -> p.slot));
+        next = 0;
+    }
+
+    private int next;
+
+    /** All that hangs in the air at this place of the drawing order: first the smoke, then what glows. Slots must come in rising order. */
     void draw(int slot, float night) {
+        int from = next;
+        while (next < this.puffs.size() && this.puffs.get(next).slot <= slot) {
+            next++;
+        }
+        List<Puff> puffs = this.puffs.subList(from, next);
         for (Puff p : puffs) {
-            if (p.slot == slot && p.kind == SMOKE && p.age > 0) {
+            if (p.kind == SMOKE && p.age > 0) {
                 float t = p.age / p.life;
                 float s = p.size + p.grow * (float) Math.sqrt(t) * 2;
                 float a = .9f * Math.min(1, p.age * 6) * (1 - t) * (float) Math.sqrt(1 - t);
@@ -340,7 +353,7 @@ class Effects implements Colony.Show {
             }
         }
         for (Puff p : puffs) {
-            if (p.slot == slot && p.kind == BALL && p.age > 0) {
+            if (p.kind == BALL && p.age > 0) {
                 float t = p.age / p.life;
                 float s = p.size + p.grow * (float) Math.sqrt(t);
                 fire(0, t, p.seed, 1, p.x - s / 2, p.y - p.up - s / 2, s, s);
@@ -348,7 +361,7 @@ class Effects implements Colony.Show {
         }
         boolean glow = false;
         for (Puff p : puffs) {
-            if (p.slot == slot && p.kind == SPARK && p.age > 0) {
+            if (p.kind == SPARK && p.age > 0) {
                 if (!glow) {
                     view.glow(2.2f, 0);
                     glow = true;
@@ -376,41 +389,26 @@ class Effects implements Colony.Show {
 
     /** The flames of a building, right after its picture. */
     void burning(int house) {
-        if (hurt[house] < .04f || !fires()) {
+        if (hurt[house] < .04f || !fires(house)) {
             return;
         }
+        float k = Math.min(1, 3 * view.battle.embers);
         for (int i = 0; i < flames(house); i++) {
             float[] f = fire(house, i);
             float s = (22 + i * 11 % 23) * (hurt[house] > 1 ? .95f : .8f + .8f * hurt[house]);
-            fire(.5f, .5f, i * .137f % 1, 1, f[0] - s * .75f, f[1] - f[2] - s * 1.05f, s * 1.5f, s * 1.2f);
-            fire(.5f, .5f, (i * .137f + .5f) % 1, .9f, f[0] - s * .1f, f[1] - f[2] - s * .55f, s * .8f, s * .7f);
+            fire(.5f, .5f, i * .137f % 1, k, f[0] - s * .75f, f[1] - f[2] - s * 1.05f, s * 1.5f, s * 1.2f);
+            fire(.5f, .5f, (i * .137f + .5f) % 1, .9f * k, f[0] - s * .1f, f[1] - f[2] - s * .55f, s * .8f, s * .7f);
         }
     }
 
-    /** The flames of a destroyed tank. */
-    void burning(Colony.Tank t) {
-        float k = MathUtils.clamp((13 - (float) t.dead) / 4, 0, 1);
-        float x = ColonyTest.gx(t.x, t.y);
-        float y = ColonyTest.gy(t.x, t.y, 0);
+    /** The flames of a destroyed vehicle. */
+    void burning(Battle.Wreck w) {
+        float k = MathUtils.clamp((Battle.BURNS - w.age) / 4, 0, 1);
+        float x = ColonyTest.gx(w.x, w.y);
+        float y = ColonyTest.gy(w.x, w.y, 0);
         for (int i = 0; i < 2 && k > 0; i++) {
             float s = (34 - i * 12) * (.5f + .5f * k);
-            fire(.5f, .5f, (float) (t.x * .13 + i * .31) % 1 * .5f + .4f, k, x + (i * 7 - 3) - s * .6f, y - s * (.95f - i * .35f), s * 1.2f, s);
-        }
-    }
-
-    /** Shells in flight: a short bright line. */
-    void shells() {
-        view.glow(2.4f, 0);
-        for (Colony.Shot s : view.colony.shots) {
-            float[] a = muzzle(s.from);
-            float[] b = goal(s);
-            for (int i = 0; i < 7; i++) {
-                float t = (float) (s.age / s.time) - i * .035f;
-                if (t > 0) {
-                    float k = 1 - i / 7f;
-                    view.spot(MathUtils.lerp(a[0], b[0], t), MathUtils.lerp(a[1] - a[2], b[1] - b[2], t), 3.4f * k + .8f, k, k * .75f, k * .35f);
-                }
-            }
+            fire(.5f, .5f, (float) Math.abs(w.x * .13 + i * .31) % 1 * .5f + .4f, k, x + (i * 7 - 3) - s * .6f, y - s * (.95f - i * .35f), s * 1.2f, s);
         }
     }
 
@@ -419,20 +417,20 @@ class Effects implements Colony.Show {
         for (int i = lights.size() - 1; i >= 0 && n < end; i--) {
             Light l = lights.get(i);
             float k = 1 - l.age / l.life;
-            n = view.lamp(n, l.x, l.y, l.radius, l.power * k * k, FIRE);
+            n = view.lamp(n, l.x, l.y, l.radius, l.power * k * k, l.color);
         }
         float power = .12f + .95f * night;
         for (int h = 0; h < hurt.length && n < end; h++) {
-            if (hurt[h] > .04f && fires()) {
+            if (hurt[h] > .04f && fires(h)) {
                 ColonyTest.Block b = view.houses[h];
                 // breathes slowly: quick flicker over a large area can harm people
                 float breath = .85f + .15f * MathUtils.sin(view.seconds * 5 + h) * MathUtils.sin(view.seconds * 3.1f);
-                n = view.lamp(n, b.corners[6], b.corners[7] - 12, 150, power * breath * Math.min(1, .3f + hurt[h]), FIRE);
+                n = view.lamp(n, b.corners[6], b.corners[7] - 12, 150, power * breath * view.battle.embers * Math.min(1, .3f + hurt[h]), FIRE);
             }
         }
-        for (Colony.Tank t : view.colony.tanks) {
-            if (t.hp <= 0 && t.dead < 13 && n < end) {
-                n = view.lamp(n, ColonyTest.gx(t.x, t.y), ColonyTest.gy(t.x, t.y, 0), 70, power * MathUtils.clamp((13 - (float) t.dead) / 4, 0, 1), FIRE);
+        for (Battle.Wreck w : view.battle.wrecks) {
+            if (w.age < Battle.BURNS && n < end) {
+                n = view.lamp(n, ColonyTest.gx(w.x, w.y), ColonyTest.gy(w.x, w.y, 0), 70, power * MathUtils.clamp((Battle.BURNS - w.age) / 4, 0, 1), FIRE);
             }
         }
         return n;

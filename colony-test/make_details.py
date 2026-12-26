@@ -1,6 +1,6 @@
 """Makes the sharper pictures of the colony test in colony-test/details (4 picture dots per 1996 dot).
 
-Buildings and roads of all peoples, big pieces of landscape of all planets, tanks and ships are enlarged with
+Buildings and roads of all peoples, big pieces of landscape of all planets, vehicles, guns and ships are enlarged with
 Real-ESRGAN on this Mac; human roads, cars, street lamps and smoke are drawn here. It makes only what is missing,
 so it can be stopped and started again. After changes in assets-hd delete the old pictures in details/ first.
 
@@ -56,12 +56,24 @@ def sources():
         a = cv2.imread(str(HD / "inventions/spaceships" / (sheet + ".png")), -1)
         n = a.shape[0]
         result["ship_%s%s" % (Path(sheet).name, column)] = a[:, int(column) * n:(int(column) + 1) * n]
-    tanks = (DATA / "battle.xml").read_text()
-    tank = re.search(r"<tech[^>]*id=['\"]MediumTank['\"][^>]*>", tanks).group(0)
-    for f in re.findall(r"(?:normal|alternative)=['\"](.*?)['\"]", tank):
+    result["unit_mine"] = cv2.imread(str(HD / "groundwar/mine.png"), -1)
+    rocket = cv2.imread(str(HD / "inventions/weapons/vehicles/rocket_matrix.png"), -1)
+    result["unit_rocket_matrix"] = turns(rocket[:rocket.shape[0] // 3], 60, 60)
+    for f in set(re.findall(r'(?:normal|alternative|image)="(inventions/(?:weapons|buildings/military)[^"]*_matrix)"', (DATA / "battle.xml").read_text())):
         a = cv2.imread(str(HD / (f + ".png")), -1)
-        result["tank_" + Path(f).name] = a[:a.shape[0] // 5]  # only the row that does not fire
+        a = a[:a.shape[0] // 5].copy()  # only the row that does not fire
+        if "mine_layer" in f:
+            a[41:] = 0  # it hovers over a painted shadow
+        result["unit_" + Path(f).name] = turns(a, 136, 78) if "gun" in f else turns(a, 84, 72)
     return {n: p for n, p in result.items() if not (OUT / (n + ".png")).exists()}
+
+
+def turns(row, w, h):
+    """The 16 directions of a vehicle or gun, less of the empty space around it, in two rows of eight."""
+    n, high = row.shape[1] // 16, row.shape[0]
+    x, y = (n - w) // 2, (high - h) // 2
+    cells = [row[y:y + h, k * n + x:k * n + x + w] for k in range(16)]
+    return np.vstack([np.hstack(cells[:8]), np.hstack(cells[8:])])
 
 
 def enlarge(pictures):
@@ -75,7 +87,7 @@ def enlarge(pictures):
             # give clear dots the nearest solid colour, or every edge gets a white or black rim
             clear = cv2.copyMakeBorder((p[..., 3] < 128).astype(np.uint8), pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=1)
             # the outermost dots of the pictures are often pale: take the colour from one dot further in
-            inner = clear if not name.startswith(PLANETS + ("ship", "tank")) else cv2.dilate(clear, np.ones((3, 3), np.uint8))
+            inner = clear if not name.startswith(PLANETS + ("ship", "unit")) else cv2.dilate(clear, np.ones((3, 3), np.uint8))
             _, label = cv2.distanceTransformWithLabels(inner, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
             at = np.zeros(label.max() + 1, int)
             ys, xs = np.where(inner == 0)
@@ -89,7 +101,7 @@ def enlarge(pictures):
             h, w = p.shape[:2]
             rgb = cv2.resize(big, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)[pad * 2:(pad + h) * 2, pad * 2:(pad + w) * 2].astype(np.float32)
             shape = (p[..., 3] >= 128).astype(np.uint8)
-            if name.startswith(("ship", "tank")):  # these carry a pale or dark rim
+            if name.startswith(("ship", "unit")):  # these carry a pale or dark rim
                 shape = cv2.erode(cv2.copyMakeBorder(shape, 1, 1, 1, 1, cv2.BORDER_CONSTANT), np.ones((3, 3), np.uint8))[1:-1, 1:-1]
             solid = cv2.copyMakeBorder(shape.astype(np.float32), 4, 4, 4, 4, cv2.BORDER_REPLICATE)
             soft = cv2.resize(cv2.GaussianBlur(solid, (0, 0), 1.0), None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)[8:-8, 8:-8]

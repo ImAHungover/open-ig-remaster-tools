@@ -156,6 +156,20 @@ class Effects implements Colony.Show {
         last = t;
     }
 
+    /** The dust of a building that is taken down. */
+    void dust(Building b) {
+        int slot = view.after(number(b));
+        for (int i = 0; i < 5 * b.width() * b.height(); i++) {
+            float x = b.location.x + random(-.5f, b.width() - .5f);
+            float y = b.location.y - random(-.5f, b.height() - .5f);
+            Puff p = add(SMOKE, slot, ColonyTest.gx(x, y), ColonyTest.gy(x, y, 0), random(0, 40), random(20, 38), 22, random(1.6f, 4), random(0, .5f));
+            p.vx = random(-20, 26);
+            p.vy = random(-6, 6);
+            p.vup = random(2, 12);
+            p.tone = random(.42f, .66f);
+        }
+    }
+
     @Override
     public void fell(Building b) {
         int w = b.tileset.normal.width;
@@ -225,7 +239,13 @@ class Effects implements Colony.Show {
         for (int n = 0; n < view.colony.houses.size(); n++) {
             Building b = view.colony.houses.get(n);
             if (b.buildProgress < b.type.hitpoints) {
-                hurt[n] = (float) b.buildProgress / b.type.hitpoints - 1;
+                float want = (float) b.buildProgress / b.type.hitpoints - 1;
+                hurt[n] = hurt[n] >= 0 ? want : hurt[n] + (want - hurt[n]) * Math.min(1, dt * 3); // grows without jumps
+                if (now && b.enabled && MathUtils.random() < .16f) { // a little dust from the site
+                    float x = b.location.x + random(0, b.width() - 1);
+                    float y = b.location.y - random(0, b.height() - 1);
+                    smoke(view.after(n), ColonyTest.gx(x, y), ColonyTest.gy(x, y, 0), 2, random(9, 15), random(1.5f, 3), 0, random(.42f, .6f));
+                }
             } else if (hurt[n] > 1) {
                 hurt[n] = Math.min(2, hurt[n] + dt / 3);
             } else {

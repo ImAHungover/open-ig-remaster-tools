@@ -2,6 +2,7 @@ import hu.openig.core.Location;
 import hu.openig.core.Pair;
 import hu.openig.core.Pathfinding;
 import hu.openig.core.RoadType;
+import hu.openig.mechanics.Rules;
 import hu.openig.model.Building;
 import hu.openig.model.BuildingModel;
 import hu.openig.model.BuildingType;
@@ -10,6 +11,8 @@ import hu.openig.model.GroundwarObject;
 import hu.openig.model.PlainTile;
 import hu.openig.model.PlanetSurface;
 import hu.openig.model.PlanetType;
+import hu.openig.model.ResearchType;
+import hu.openig.model.Resource;
 import hu.openig.model.SurfaceEntity;
 import hu.openig.model.SurfaceEntityType;
 import hu.openig.model.Tile;
@@ -67,6 +70,16 @@ class Colony {
     String result = "";
     int fired;
     Show show = new Show() { };
+    /** Building, money and energy on a planet of the player; null everywhere else. */
+    Rules rules;
+    BuildingModel model;
+    /** What the player wants to build next: its picture must be there before it stands anywhere. */
+    BuildingType wanted;
+    /** The most buildings that can be shown. */
+    static final int MOST = 64;
+    /** The part of the next step of the old rules that has passed, and their steps since the first midnight. */
+    double clock;
+    int steps;
 
     /** Whoever draws the battle hears here what happens. */
     interface Show {
@@ -110,10 +123,12 @@ class Colony {
         name = planet.get("id");
         surface(planet.get("surface-type"), planet.getInt("surface-variant"));
         Set<String> races = new HashSet<>();
+        races.add(planet.get("race"));
         for (XElement b : planet.childrenWithName("building")) {
             races.add(b.get("race"));
         }
-        PlainTile.load(surface, buildings(races), planet);
+        model = buildings(races);
+        PlainTile.load(surface, model, planet);
         surface.buildings.iterable().forEach(houses::add);
         surface.features.removeIf(f -> surface.surfaceCells.hasPavement(f.location));
         for (Map.Entry<Location, SurfaceEntity> e : surface.basemap.entrySet()) {
@@ -124,6 +139,96 @@ class Colony {
                 e.setValue(se);
             }
         }
+        if (planet.get("owner").equals(planet.parent.get("player"))) {
+            for (XElement p : planet.parent.childrenWithName("player")) {
+                if (p.get("id").equals(planet.get("owner"))) {
+                    Set<String> known = new HashSet<>();
+                    for (XElement t : p.childElement("available").children()) {
+                        known.add(t.get("id"));
+                    }
+                    for (BuildingType t : model.buildings.values()) { // what has been researched needs no research any more
+                        t.research = t.research == null || known.contains(t.research.id) || houses.stream().anyMatch(b -> b.type == t) ? null : t.research;
+                    }
+                }
+            }
+            rules = new Rules(planet, surface, model, XElement.parseXML(new File(DATA, "galaxy.xml")));
+        }
+    }
+
+    // ---- building ----
+
+    /** What can be built on this planet at all, in the order of the old game. */
+    List<BuildingType> choice() {
+        List<BuildingType> all = new ArrayList<>();
+        for (BuildingType t : model.buildings.values()) {
+            Set<String> except = t.raceExcept.getOrDefault(rules.planet.race, t.except);
+            if (t.tileset.containsKey(rules.planet.race) && t.research == null && !except.contains(rules.planet.type.type)) {
+                all.add(t);
+            }
+        }
+        return all;
+    }
+
+    /** The cell for a building whose middle is here. */
+    static Location around(BuildingType t, String race, Location middle) {
+        Tile n = t.tileset.get(race).normal;
+        return Location.of(middle.x - n.width / 2, middle.y + n.height / 2);
+    }
+
+    /** Builds here, or says why not. */
+    String build(BuildingType t, Location at) {
+        String no = rules.refusal(t);
+        if (no == null && !rules.planet.canPlace(t.id, rules.planet.race, at.x, at.y)) {
+            no = "It can't stand here.";
+        }
+        if (no == null && surface.buildings.size() >= MOST) {
+            no = "This view shows " + MOST + " buildings at most.";
+        }
+        if (no == null) {
+            rules.planet.build(t.id, rules.planet.race, at.x, at.y);
+            rules.share();
+        }
+        return no;
+    }
+
+    /** The building on this cell, or null. */
+    Building at(Location l) {
+        SurfaceEntity se = surface.buildingmap.get(l);
+        return se == null ? null : se.building;
+    }
+
+    boolean upgrade(Building b) {
+        boolean done = rules.canUpgrade(b) && rules.planet.upgrade(b, b.upgradeLevel + 1);
+        rules.share();
+        return done;
+    }
+
+    void demolish(Building b) {
+        rules.planet.demolish(b);
+        rules.share();
+    }
+
+    void turn(Building b, boolean on) {
+        b.enabled = on;
+        rules.share();
+    }
+
+    /** Lets a part of a day pass for the old rules. */
+    void pass(double days) {
+        if (rules != null) {
+            for (clock += days * Rules.STEPS_A_DAY; clock >= 1; clock--) {
+                rules.step(++steps % Rules.STEPS_A_DAY == 0);
+            }
+        }
+    }
+
+    /** Changes when a building comes or goes, is finished or switched: then the picture must be put together again. */
+    int look() {
+        int h = 0;
+        for (Building b : surface.buildings.iterable()) {
+            h = h * 31 + b.id * 4 + (b.isConstructing() ? 0 : 2) + (b.enabled ? 1 : 0);
+        }
+        return h;
     }
 
     /** All saved games, the newest first. */
@@ -278,19 +383,44 @@ class Colony {
     BuildingModel buildings(Set<String> races) throws Exception {
         XElement xml = XElement.parseXML(new File(DATA, "buildings.xml"));
         BuildingModel bm = new BuildingModel(null, false, races);
+        Map<String, String> names = new HashMap<>();
+        for (XElement e : XElement.parseXML(new File(ROOT, "open-ig/data/en/labels.xml")).childrenWithName("entry")) {
+            if (e.get("key").startsWith("buildings.")) {
+                names.put(e.get("key"), e.content);
+            }
+        }
         for (String race : races) {
             loadRoads(xml, bm, race);
         }
         for (XElement b : xml.childrenWithName("building")) {
             BuildingType bt = new BuildingType();
             bt.id = b.get("id");
+            bt.name = names.get(b.get("name"));
             bt.scaffoldings = Collections.emptyMap();
-            bt.hitpoints = b.childElement("build").getInt("cost");
+            XElement build = b.childElement("build");
+            bt.cost = build.getInt("cost");
+            bt.hitpoints = bt.cost;
+            bt.kind = build.get("kind");
+            bt.limit = build.get("limit").equals("*") ? Integer.MAX_VALUE : build.getInt("limit");
+            bt.except.addAll(list(build.get("except", "")));
+            if (build.has("research")) {
+                bt.research = new ResearchType();
+                bt.research.id = build.get("research");
+            }
+            resources(b.childElement("operation"), bt.resources);
+            for (XElement r : b.childElement("operation").childrenWithName("resource")) {
+                bt.primary = r.get("display", "false").equals("true") ? r.get("type") : bt.primary;
+            }
             for (XElement u : b.childElement("upgrades").childrenWithName("upgrade")) {
-                bt.upgrades.add(new Upgrade());
+                Upgrade up = new Upgrade();
+                resources(u, up.resources);
+                bt.upgrades.add(up);
             }
             for (XElement t : b.childElement("graphics").childrenWithName("tech")) {
-                if (races.contains(t.get("id"))) {
+                if (races.contains(t.get("id")) && !t.getBoolean("skirmish-only", false)) {
+                    if (t.has("except")) {
+                        bt.raceExcept.put(t.get("id"), new HashSet<>(list(t.get("except"))));
+                    }
                     TileSet ts = new TileSet();
                     ts.normal = tile(t.getInt("width"), t.getInt("height"), t.get("image"));
                     bt.tileset.put(t.get("id"), ts);
@@ -299,6 +429,19 @@ class Colony {
             bm.buildings.put(bt.id, bt);
         }
         return bm;
+    }
+
+    static List<String> list(String text) {
+        return text.isEmpty() ? Collections.emptyList() : java.util.Arrays.asList(text.trim().split("\\s*,\\s*"));
+    }
+
+    static void resources(XElement from, Map<String, Resource> to) {
+        for (XElement e : from.childrenWithName("resource")) {
+            Resource r = new Resource();
+            r.type = e.get("type");
+            r.amount = Float.parseFloat(e.content);
+            to.put(r.type, r);
+        }
     }
 
     void loadRoads(XElement xml, BuildingModel bm, String race) {
@@ -678,8 +821,14 @@ class Colony {
         }
         int planets = 0;
         int most = 0;
+        int mine = 0;
         for (XElement p : planets(saves().get(0))) {
             Colony k = new Colony(p);
+            if (k.rules != null) {
+                checkRules(k, p);
+                k = new Colony(p);
+                mine++;
+            }
             int wanted = 0;
             for (XElement b : p.childrenWithName("building")) {
                 wanted++;
@@ -693,6 +842,66 @@ class Colony {
             planets++;
             most = Math.max(most, wanted);
         }
-        System.out.println("OK: " + planets + " planets of the newest saved game, up to " + most + " buildings");
+        System.out.println("OK: " + planets + " planets of the newest saved game, up to " + most + " buildings; built on " + mine + " of the player");
+        assert mine > 0 : "no planet of the player";
+    }
+
+    /** Builds, upgrades, repairs, switches and demolishes on a planet of the player and counts the money. */
+    static void checkRules(Colony k, XElement saved) {
+        Rules r = k.rules;
+        // the shares worked out here must be those that the old game has saved
+        Map<Integer, int[]> before = new HashMap<>();
+        for (Building b : k.houses) {
+            before.put(b.id, new int[] { b.assignedEnergy, b.assignedWorker });
+        }
+        r.share();
+        for (Building b : k.houses) {
+            int[] s = before.get(b.id);
+            assert Math.abs(b.assignedEnergy - s[0]) <= 2 + .03 * Math.abs(s[0]) && Math.abs(b.assignedWorker - s[1]) <= 2 + .03 * Math.abs(s[1])
+                : k.name + ", " + b.type.id + ": energy " + b.assignedEnergy + ", saved " + s[0] + "; workers " + b.assignedWorker + ", saved " + s[1];
+        }
+        double day = 1d / Rules.STEPS_A_DAY;
+        BuildingType plant = k.model.get("NuclearPlant");
+        r.player.money(plant.cost - 1);
+        Point free = k.surface.placement.findLocation(plant.tileset.get("human").normal.width + 2, plant.tileset.get("human").normal.height + 2);
+        assert free != null : "no room on " + k.name;
+        Location at = Location.of(free.x + 1, free.y - 1);
+        int look = k.look();
+        assert "Not enough money.".equals(k.build(plant, at)) && k.look() == look && r.player.money() == plant.cost - 1;
+        r.player.money(1000000);
+        assert "It can't stand here.".equals(k.build(plant, k.houses.get(0).location));
+        assert k.build(plant, at) == null && r.player.money() == 1000000 - plant.cost && k.look() != look;
+        assert "It can't stand here.".equals(k.build(plant, at)) : "two buildings on one place";
+        assert k.build(k.model.get("ColonyHub"), at) != null : "a second colony hub";
+        Building b = k.at(at);
+        assert b != null && b.isConstructing() && b.getEnergy() == 0 && !r.canUpgrade(b);
+        int energy = r.planet.getStatistics().energyAvailable;
+        int n = 0;
+        for (; b.isConstructing(); n++) {
+            k.pass(day * 1.0000001);
+        }
+        assert n == plant.cost / 200 : n + " steps for " + plant.id;
+        assert r.planet.getStatistics().energyAvailable > energy : "a new plant gives no energy";
+        double money = r.player.money();
+        assert k.upgrade(b) && r.player.money() == money - plant.cost && b.upgradeLevel == 1 && b.hitpoints == plant.cost / 4 && !k.upgrade(b);
+        while (b.isConstructing()) {
+            k.pass(day * 1.0000001);
+        }
+        b.hitpoints = b.type.hitpoints * 9 / 10;
+        b.repairing = true;
+        k.pass(3 * day * 1.0000001);
+        assert b.hitpoints > b.type.hitpoints * 9 / 10 : "no repair";
+        k.turn(b, false);
+        assert b.getEnergy() == 0 && b.assignedWorker == 0;
+        k.turn(b, true);
+        assert b.getEnergy() > 0;
+        money = r.player.money();
+        k.demolish(b);
+        assert r.player.money() == money + plant.cost && k.at(at) == null && k.surface.buildings.size() == before.size(); // half of twice the price
+        money = r.player.money();
+        k.pass(1);
+        System.out.printf("  %s: %,.0f cr a day, %,.0f of it from the other planets; saved %,.0f%n", k.name, r.player.money() - money, r.others,
+            saved.getDouble("tax-income") + saved.getDouble("trade-income"));
+        assert r.player.money() > money && r.mine();
     }
 }

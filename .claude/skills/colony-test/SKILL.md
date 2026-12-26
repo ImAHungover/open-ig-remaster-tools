@@ -8,6 +8,7 @@ description: Work on the 2.5D colony test in colony-test/ (libGDX, Java, GLSL sh
 A small, separate program that answers one question: can the current HD pictures and the old game's
 rules become a modern 2.5D game? It draws a colony with real light, shadows, weather and traffic: either the
 showcase city, made up for the test, with tanks and a battle, or any planet from one of the user's saved games.
+On the player's own planets one can build, upgrade, repair, switch off and demolish, with money, energy and workers.
 
 **Agreed frame.** Keep to it unless the user changes it:
 - Steady 60 frames per second and under 1 GB of memory on this Mac.
@@ -20,7 +21,9 @@ showcase city, made up for the test, with tanks and a battle, or any planet from
 
 | File | Holds |
 |---|---|
-| `src/Colony.java` | The colony: map, buildings, roads, tanks, path search and fighting with the old rules, for the showcase city or a planet of a saved game. No randomness. Also `selfCheck`, which plays two whole battles and reads every planet of the newest save. |
+| `src/Colony.java` | The colony: map, buildings, roads, tanks, path search and fighting with the old rules, for the showcase city or a planet of a saved game. No randomness. Building: `choice`, `build`, `upgrade`, `demolish`, `turn`, `pass`. Also `selfCheck`, which plays two whole battles, reads every planet of the newest save and builds on each of the player's. |
+| `src/hu/openig/mechanics/Rules.java` | One planet in an otherwise empty `World` of the old game, so that its own `Planet`, `Simulator` and `Allocator` do the counting |
+| `src/Panels.java` | Building with the mouse: list, building in the hand, info panel, money and supplies |
 | `src/ColonyTest.java` | Drawing, camera, keys, traffic, weather, the list of planets, the two picture runs (`script`, `tour`) |
 | `src/Effects.java` | What a battle leaves behind: explosions, smoke, sparks, fires, their light, burnt ground, damage of buildings |
 | `src/hu/openig/model/PlainTile.java` | Lets the old rules use tiles without loading AWT pictures |
@@ -54,7 +57,9 @@ Special cases (damaged, unfinished, crowded planets): put a changed copy of a sa
 
 Keys: P list of planets (Left/Right for older and newer saves), drag to move, wheel to zoom, left click selects a tank, right click sends it, T time of day,
 N +2 hours, R rain, E effects on or off.
-Battle: B starts it (again), A gives orders to all tanks or one, right click on an enemy attacks it.
+Own planets: B list of buildings, click selects or puts down (Shift: several), right click or Esc cancels, U upgrade, H repair, O on/off,
+Backspace demolish, F six times faster (about the normal speed of the old game).
+Battle (showcase city): B starts it (again), A gives orders to all tanks or one, right click on an enemy attacks it.
 
 ## Windows belong to whoever opened them
 
@@ -78,14 +83,16 @@ Last measured on an M4 Pro at 2560x1440 (26 December 2026), nothing else on the 
 
 | | Frames per second | Slowest 1 % |
 |---|---|---|
-| Showcase city, evening | 166 | 10.0 ms |
-| Night with rain | 230 | 8.1 ms |
-| Effects off | 549 | 5.2 ms |
-| Battle, evening | 161 | 10.2 ms |
-| Biggest planet (46 buildings), evening | 99 | 13.2 ms |
-| Small own planet (19 buildings), evening | 148 | 10.7 ms |
+| Showcase city, evening | 163 | 10.1 ms |
+| Night with rain | 230 | 8.4 ms |
+| Effects off | 540 | 5.3 ms |
+| Battle, evening | 157 | 10.3 ms |
+| Biggest planet (46 buildings), evening | 98 | 14.2 ms |
+| Small own planet (19 buildings), evening | 146 | 11.3 ms |
 
-Memory: showcase city 857 MB, 901 MB at the highest moment, tour of 7 planets 834 MB, 994 MB at the highest moment. Changing the planet must not make it grow.
+Memory: showcase city 783 MB, 795 MB at the highest moment; tour of 7 planets with building 769 MB, 908 MB at the
+highest moment. Changing the planet must not make it grow. Taking a building in the hand whose picture is not loaded
+yet stops the picture for up to 0.35 s; putting it down takes 4 ms.
 
 ## Geometry
 
@@ -104,6 +111,8 @@ do this already.
   planet uses go in. Of 2046 planets in 33 saves only 6 need more; `arrange` packs their big pictures a little smaller.
 - The atlas is made once and used again for each planet. Making a new one each time let memory climb to 1330 MB,
   because the driver gives old textures back much too late, even after `dispose` and `glFinish`.
+- Make all sizes (mipmap levels) of the atlas right when it is made. Added later, even by `glGenerateMipmap`, the driver
+  copies the whole atlas to main memory and leaves it there: 125 MB. `footprint -p PID` shows it as "Malloc Large".
 - The driver keeps extra copies only of uploaded textures. `fill()` uploads in strips and draws them into
   the atlas, so no copies stay. DXT5 left dots and a green tint; BC7 does not exist in this Mac's OpenGL 2.1.
 
@@ -118,6 +127,15 @@ do this already.
 - `hp` and `build` count in money (the price), not in the points of a battle. `build` below the price means unfinished: it is drawn rising from the ground.
 - At the start of the story Achilles is badly damaged. Damage from a save shows as soot and thin smoke; flames belong to battles (`fires()`).
 - Paved cells are kept as landscape features with their own tile; the yellow frames in them are right.
+
+**Building**
+- Don't write prices, limits or income again. `Rules` runs the old code; stubs (`nobody`) stand for the rest of the game.
+  Proof that it is the same: energy and workers of each building on the player's planets come out as saved, and a day on Achilles brings 4123 cr where the save says 4124.
+- The old rules go in steps of ten minutes, 144 a day, and money comes at midnight. One day lasts 90 s here, 15 s with F.
+- `look()` changes when a building comes, goes, is finished or switched; then `scene()` puts the picture together again. Nothing else has to tell the view.
+- The other planets of the player bring what they brought in the save. They are not simulated.
+- What has been built is lost when another planet is opened or the window closes, because saves are never written.
+- An unfinished building must not cast its shadow on its own site (`inside` in `lit.frag`), or a hard dark band appears.
 
 **Look**
 - Clear parts of the HD pictures hold white or old colours. Multiply colour with alpha first
@@ -154,8 +172,7 @@ do this already.
 
 ## Road map
 
-Step 1, any planet of a saved game, is done. The next ones start only on the user's yes:
-2. Building: place, upgrade, repair, demolish, with money and energy.
+Step 1, any planet of a saved game, and step 2, building, are done. The next ones start only on the user's yes:
 3. Whole ground battles on real planets: all vehicles, turrets, sounds.
 4. The other screens: star map, space battles, research, videos.
 

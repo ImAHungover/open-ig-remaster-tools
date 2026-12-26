@@ -46,6 +46,15 @@ float stump(int i, float x) {
     return mix(u_rect[i].w, torn, smoothstep(0., 1., u_hurt[i] - 1.));
 }
 
+/** Is the ground point inside the floor of this building? */
+bool inside(int i, vec2 g) {
+    vec2 a = u_base[i].zw - u_base[i].xy;
+    vec2 b = u_right[i] - u_base[i].zw;
+    vec2 d = g - u_base[i].xy;
+    vec2 q = vec2(d.x * b.y - d.y * b.x, a.x * d.y - a.y * d.x) / (a.x * b.y - a.y * b.x);
+    return q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.;
+}
+
 /** Broken stones in the light of the sun. */
 float stones(vec2 p) {
     return noise(p / vec2(7., 4.4)) * .5 + noise(p / vec2(2.9, 1.9)) * .33 + noise(p / vec2(1.2, .8)) * .17;
@@ -61,6 +70,9 @@ float sunlight(vec2 g, float z, float self) {
         }
         if (abs(float(i) - self) < .5) {
             continue;
+        }
+        if (u_hurt[i] < 0. && inside(i, g)) {
+            continue; // the picture is flat, so it can't cast a shadow on its own building site
         }
         float m = slope(i);
         float t = (g.y - u_base[i].y - m * (g.x - u_base[i].x)) / (u_sun.y - m * u_sun.x);

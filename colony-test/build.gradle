@@ -1,0 +1,39 @@
+// First once: uv run --offline --with opencv-python-headless python3 colony-test/make_details.py
+// Start:      sh open-ig/gradlew -p colony-test run
+// Self-check: sh open-ig/gradlew -p colony-test selfCheck
+// Needs open-ig/build/libs/open-ig-0.95.jar (sh open-ig/gradlew -p open-ig jar) and assets-hd/.
+
+plugins {
+    id 'java'
+    id 'application'
+}
+
+repositories { mavenCentral() }
+
+def gdx = '1.14.2'
+dependencies {
+    // the old game's own rules: map, building placement, roads, path search
+    implementation files('../open-ig/build/libs/open-ig-0.95.jar')
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdx"
+    runtimeOnly "com.badlogicgames.gdx:gdx-platform:$gdx:natives-desktop"
+}
+
+sourceSets { main { java { srcDirs = ['src'] }; resources { srcDirs = ['shaders'] } } }
+
+application {
+    mainClass = 'ColonyTest'
+    // headless: the old classes only read pictures with AWT; a real AWT would block GLFW on macOS
+    applicationDefaultJvmArgs = ['-Xmx128m', '-XX:+UseSerialGC', '-Djava.awt.headless=true', '--enable-native-access=ALL-UNNAMED']
+    if (project.hasProperty('mark')) {
+        applicationDefaultJvmArgs += "-Dmark=$mark" // names the window, see .claude/skills/colony-test/scripts/window.sh
+    }
+    if (System.getProperty('os.name').startsWith('Mac')) {
+        applicationDefaultJvmArgs += '-XstartOnFirstThread'
+    }
+}
+
+tasks.register('selfCheck', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'Colony'
+    jvmArgs '-ea', '-Djava.awt.headless=true'
+}

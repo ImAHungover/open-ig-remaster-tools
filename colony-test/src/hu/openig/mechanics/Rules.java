@@ -35,7 +35,7 @@ public class Rules {
 
     public final Planet planet;
     public final Player player;
-    /** What the other planets of the player bring in a day. shortcut: as it was in the saved game, run them too once there is a star map. */
+    /** What the other planets of the player bring in a day. As it was when this planet was opened: Realm runs them meanwhile. */
     public final double others;
     public final World world;
     private final Configuration config;

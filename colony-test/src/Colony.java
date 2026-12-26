@@ -1,5 +1,6 @@
 import hu.openig.core.Location;
 import hu.openig.core.RoadType;
+import hu.openig.mechanics.Realm;
 import hu.openig.mechanics.Rules;
 import hu.openig.model.Building;
 import hu.openig.model.BuildingModel;
@@ -329,8 +330,7 @@ class Colony {
     }
 
     /** The settled planets of a saved game: those of the player first. */
-    static List<XElement> planets(File save) throws Exception {
-        XElement world = XElement.parseXMLGZ(save);
+    static List<XElement> planets(XElement world) {
         String player = world.get("player");
         List<XElement> all = new ArrayList<>();
         for (XElement p : world.childrenWithName("planet")) {
@@ -536,7 +536,7 @@ class Colony {
             System.out.println("NOT CHECKED: no saved games in " + SAVES);
             return;
         }
-        List<XElement> planets = planets(saves().get(0));
+        List<XElement> planets = planets(XElement.parseXMLGZ(saves().get(0)));
         int[] sum = new int[4]; // the most buildings, planets of the player, battles, won by the attackers
         new java.util.concurrent.ForkJoinPool(4).submit(() -> planets.parallelStream().forEach(p -> {
             int[] n = checkPlanet(p, planets.indexOf(p), seen);
@@ -550,10 +550,11 @@ class Colony {
         System.out.println("OK: " + planets.size() + " planets of the newest saved game, up to " + sum[0] + " buildings; built on " + sum[1] + " of the player");
         System.out.println("OK: " + sum[2] + " battles on them, the attackers won " + sum[3] + "; seen: " + seen);
         assert sum[1] > 0 : "no planet of the player";
+        checkRealms();
         // can all saved games be read, and is there room for the pictures of each planet and of each building on each own planet?
         List<XElement> all = new ArrayList<>();
         for (File save : saves()) {
-            List<XElement> found = save.equals(saves().get(0)) ? planets : planets(save);
+            List<XElement> found = save.equals(saves().get(0)) ? planets : planets(XElement.parseXMLGZ(save));
             assert !found.isEmpty() : save;
             all.addAll(found);
         }
@@ -573,6 +574,46 @@ class Colony {
         })).get();
         System.out.printf("OK: all %d planets of %d saved games can be read and need an atlas up to %d of %d high%n", all.size(), saves().size(), highest.get(), ColonyTest.ATLAS_HEIGHT);
     }
+
+    /** Every saved game goes on for three days as a whole galaxy, and a look at a planet changes nothing. */
+    static void checkRealms() throws Exception {
+        List<File> before = List.of(new File(".").listFiles());
+        System.setOut(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
+        int[] sum = new int[4]; // fleets, battles, conquests, fleets that have moved
+        new java.util.concurrent.ForkJoinPool(4).submit(() -> saves().parallelStream().forEach(save -> {
+            try {
+                Realm r = new Realm(save, ROOT);
+                Map<hu.openig.model.Fleet, Double> x = new HashMap<>();
+                r.world.fleets.values().forEach(f -> x.put(f, f.x));
+                for (hu.openig.model.Planet p : r.player.ownPlanets()) {
+                    int n = p.surface.buildings.size();
+                    double people = p.population();
+                    long money = r.player.money();
+                    String was = r.planet(p).childrenWithName("building").toString();
+                    r.put(new Colony(r.planet(p)).ground, false);
+                    assert p.owner == r.player && p.surface.buildings.size() == n && p.population() == people && r.player.money() == money
+                        && r.planet(p).childrenWithName("building").toString().equals(was) : save + ": a look changes " + p.id;
+                }
+                for (int i = 0; i < 3 * Realm.STEPS_A_DAY; i++) {
+                    r.step();
+                }
+                synchronized (sum) {
+                    sum[0] += x.size();
+                    sum[1] += r.battles;
+                    sum[2] += r.conquests;
+                    sum[3] += (int) x.keySet().stream().filter(f -> f.x != x.get(f)).count();
+                }
+            } catch (Exception ex) {
+                throw new IllegalStateException(save.getPath(), ex);
+            }
+        })).get();
+        System.setOut(OUT);
+        System.out.printf("OK: %d saved games go on for 3 days as whole galaxies: %d of %d fleets have moved, %d battles, %d planets conquered%n", saves().size(), sum[3], sum[0], sum[1], sum[2]);
+        assert hu.openig.utils.Exceptions.HISTORY.isEmpty() : "the old rules have failed, see above";
+        assert before.containsAll(List.of(new File(".").listFiles())) : "the old rules have written a file";
+    }
+
+    static final java.io.PrintStream OUT = System.out;
 
     /** Reads a planet, builds on it if it is the player's, and fights for it. */
     static int[] checkPlanet(XElement p, int number, Set<String> seen) {

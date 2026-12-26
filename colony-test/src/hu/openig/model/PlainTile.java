@@ -11,9 +11,11 @@ public class PlainTile extends Tile {
         super(width, height, new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_BYTE_BINARY), null);
     }
 
+    private static final BufferedImage NOTHING = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+
     @Override
     BufferedImage createImage(int w, int h) {
-        return new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        return NOTHING;
     }
 
     /** The buildings, roads and paved ground of a planet in a saved game, like World.load. */

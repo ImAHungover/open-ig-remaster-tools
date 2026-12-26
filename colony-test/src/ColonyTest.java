@@ -26,6 +26,7 @@ import com.badlogic.gdx.utils.FloatArray;
 
 import hu.openig.core.Location;
 import hu.openig.model.Building;
+import hu.openig.model.Planet;
 import hu.openig.model.SurfaceEntity;
 import hu.openig.model.SurfaceFeature;
 import hu.openig.model.Tile;
@@ -160,6 +161,13 @@ public class ColonyTest extends ApplicationAdapter {
     int look;
     /** The panels of a planet of the player. */
     final Panels panels = new Panels(this);
+    final StarMap map = new StarMap(this);
+    /** The planet of the star map that is open now; what happens on it goes back to the map. */
+    Planet visited;
+    /** Who owned it at that time. */
+    hu.openig.model.Player host;
+    /** The planet of the star map that is opened after the next picture. */
+    Planet arrival;
 
     ColonyTest(File shots, String tour) {
         this.shots = shots;
@@ -171,7 +179,8 @@ public class ColonyTest extends ApplicationAdapter {
         try {
             saves = Colony.saves();
             save = MathUtils.clamp(n, 0, Math.max(0, saves.size() - 1));
-            planets = saves.isEmpty() ? List.of() : Colony.planets(saves.get(save));
+            boolean here = !saves.isEmpty() && saves.get(save).equals(map.file);
+            planets = saves.isEmpty() ? List.of() : Colony.planets(here ? map.realm.world.saveState() : XElement.parseXMLGZ(saves.get(save)));
             note = saves.isEmpty() ? "No saved games found in " + Colony.SAVES : "";
         } catch (Exception ex) {
             planets = List.of();
@@ -179,13 +188,125 @@ public class ColonyTest extends ApplicationAdapter {
         }
     }
 
+    /** The built-in font of libGDX lacks letters such as the o with two strokes, and it is blurred on this screen: this one is drawn twice as big. */
+    static BitmapFont font() {
+        int side = 1024;
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(side, side / 2, java.awt.image.BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D g = image.createGraphics();
+        g.setFont(new java.awt.Font("Helvetica Neue", java.awt.Font.PLAIN, 28));
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        java.awt.FontMetrics m = g.getFontMetrics();
+        BitmapFont.BitmapFontData d = new BitmapFont.BitmapFontData();
+        int cell = m.getHeight() + 2;
+        int x = 1;
+        int y = 1;
+        for (char c = ' '; c < 0x180; c++) {
+            int w = m.charWidth(c);
+            if (x + w + 5 > side) {
+                x = 1;
+                y += cell + 1;
+            }
+            g.drawString(String.valueOf(c), x + 2, y + m.getAscent());
+            BitmapFont.Glyph l = new BitmapFont.Glyph();
+            l.id = c;
+            l.srcX = x;
+            l.srcY = y;
+            l.width = w + 4;
+            l.height = cell;
+            l.xoffset = -2;
+            l.yoffset = -cell;
+            l.xadvance = w;
+            d.setGlyph(c, l);
+            x += w + 5;
+        }
+        g.dispose();
+        d.missingGlyph = d.getGlyph('?');
+        d.capHeight = 20;
+        d.xHeight = 15;
+        d.lineHeight = cell;
+        d.ascent = m.getAscent() - d.capHeight;
+        d.descent = -m.getDescent();
+        d.down = -cell;
+        d.spaceXadvance = m.charWidth(' ');
+        Pixmap p = new Pixmap(side, side / 2, Pixmap.Format.RGBA8888);
+        byte[] gray = ((java.awt.image.DataBufferByte) image.getRaster().getDataBuffer()).getData();
+        for (byte b : gray) {
+            p.getPixels().put(b).put(b).put(b).put(b); // the batch wants colours that are multiplied with alpha
+        }
+        p.getPixels().rewind();
+        Texture t = new Texture(p);
+        p.dispose();
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        BitmapFont f = new BitmapFont(d, new TextureRegion(t), false);
+        f.getData().setScale(.5f);
+        return f;
+    }
+
+    /** The galaxy goes on around the planets. */
+    boolean living() {
+        return shots == null || "map".equals(tour);
+    }
+
+    /** The star map of a saved game; the one that goes on already just goes on. */
+    void toMap(File from) {
+        if (!map.on && colony != null && colony.war.fighting()) {
+            note = "First end the battle.";
+            return;
+        }
+        leave();
+        try {
+            map.load(from);
+            note = "";
+        } catch (Exception ex) {
+            note = "This saved game can't be read: " + ex.getMessage();
+        }
+        if (map.realm != null) {
+            choosing = false;
+            planets = List.of();
+            map.show();
+        } else if (map.on || colony == null) {
+            openPlanet(null);
+        }
+    }
+
+    /** Brings back to the star map what has happened on the planet that is open. */
+    void leave() {
+        if (visited != null) {
+            map.realm.put(colony.ground, !colony.war.result.isEmpty());
+            visited = null;
+        }
+    }
+
+    /** Opens a planet of the star map after the next picture. */
+    void arrive(Planet p) {
+        arrival = p;
+        loading = 2;
+    }
+
+    void openVisited(Planet p) {
+        leave();
+        openPlanet(map.realm.planet(p));
+        if (!map.on) {
+            visited = p;
+            host = p.owner;
+            time = map.day();
+            colony.steps = (int) (time * hu.openig.mechanics.Rules.STEPS_A_DAY);
+        }
+    }
+
     /** Opens a planet of the saved game, or the showcase city for null. */
     void openPlanet(XElement planet) {
         try {
+            leave();
             Colony c = planet == null ? new Colony() : new Colony(planet);
             note = "";
+            map.hide();
             open(c);
         } catch (Exception ex) {
+            if (map.on) {
+                note = "This planet can't be opened: " + ex.getMessage();
+                return;
+            }
             if (colony == null || atlas == null || cells.isEmpty()) {
                 throw new IllegalStateException(ex); // nothing left that could be shown
             }
@@ -195,8 +316,10 @@ public class ColonyTest extends ApplicationAdapter {
 
     @Override
     public void create() {
-        readSave(0);
-        openPlanet(null);
+        saves = Colony.saves();
+        if (!living()) {
+            readSave(0);
+        }
         batch = new SpriteBatch(4000);
         batch.setBlendFunction(GL20.GL_ONE, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes = new ShapeRenderer();
@@ -215,10 +338,16 @@ public class ColonyTest extends ApplicationAdapter {
         bright = shader("bright");
         film = shader("final");
         fire = shader("fire");
-        font = new BitmapFont();
+        font = font();
         near = new Pixmap(PATCHES_X * NEAR, PATCHES_Y, Pixmap.Format.Alpha);
         lists = new Texture(near); // nearest dot, no mixing
         Gdx.input.setInputProcessor(new Controls());
+        if (!living() || saves.isEmpty()) {
+            openPlanet(null);
+        } else {
+            resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+            toMap(saves.get(0));
+        }
         if (shots != null) {
             timeRuns = false;
         }
@@ -603,12 +732,12 @@ public class ColonyTest extends ApplicationAdapter {
         atlas.begin();
         clear();
         java.util.Set<String> buildings = new java.util.HashSet<>();
-        colony.surface.buildings.iterable().forEach(b -> buildings.add(key(b.tileset.normal)));
-        colony.war.ruins.keySet().forEach(b -> buildings.add(key(b.tileset.normal)));
-        if (colony.wanted != null) {
-            buildings.add(key(colony.wanted.tileset.get(colony.ground.planet.race).normal));
-        }
         if (atlas == this.atlas) {
+            colony.surface.buildings.iterable().forEach(b -> buildings.add(key(b.tileset.normal)));
+            colony.war.ruins.keySet().forEach(b -> buildings.add(key(b.tileset.normal)));
+            if (colony.wanted != null) {
+                buildings.add(key(colony.wanted.tileset.get(colony.ground.planet.race).normal));
+            }
             tops.clear();
             solids.clear();
             masks.clear();
@@ -885,6 +1014,7 @@ public class ColonyTest extends ApplicationAdapter {
         Vector3 at = cam.position.cpy();
         cam.setToOrtho(true, width, height);
         cam.position.set(at);
+        map.resize();
         hud.setToOrtho(false, width, height);
         for (FrameBuffer f : new FrameBuffer[] { shadow, shadow2, ground, scene, bloom[0], bloom[1], bloom[2], bloom[3] }) {
             if (f != null) {
@@ -912,11 +1042,27 @@ public class ColonyTest extends ApplicationAdapter {
     @Override
     public void render() {
         if (loading > 0 && --loading == 0) {
-            openPlanet(next);
+            if (arrival != null) {
+                openVisited(arrival);
+            } else {
+                openPlanet(next);
+            }
+            arrival = null;
         }
         float dt = Math.min(.1f, Gdx.graphics.getDeltaTime());
         if (timeRuns) {
             pass(dt / DAY * panels.speed);
+        }
+        if (map.on) {
+            if (tour != null) {
+                mapTour();
+            }
+            noise.bind(3);
+            Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
+            seconds += dt;
+            map.draw(dt);
+            map.text();
+            return;
         }
         colony.update(dt);
         battle.update(dt);
@@ -936,7 +1082,9 @@ public class ColonyTest extends ApplicationAdapter {
         cam.position.x = MathUtils.clamp(cam.position.x, left + halfW, east - halfW);
         cam.position.y = MathUtils.clamp(cam.position.y, top + halfH, bottom - halfH);
         cam.zoom += (zoomTarget - cam.zoom) * Math.min(1, dt * 10);
-        if (tour != null) {
+        if ("map".equals(tour)) {
+            mapTour();
+        } else if (tour != null) {
             tour();
         } else if (shots != null) {
             script();
@@ -944,13 +1092,25 @@ public class ColonyTest extends ApplicationAdapter {
         draw();
     }
 
-    /** 0 at night, 1 by day. */
-    /** Lets a part of a day pass, for the light and for the old rules. */
+    /** Lets a part of a day pass, for the light, for the old rules and for the whole galaxy, but not for the galaxy during a battle. */
     void pass(float days) {
         time = (time + days) % 1;
-        colony.pass(days);
+        if (map.on || visited != null && !colony.war.fighting()) {
+            map.pass(days);
+        }
+        if (visited != null && visited.owner != host) { // shortcut: the old rules fight for it, let the player do that when fleets fight here
+            Planet p = visited;
+            visited = null;
+            map.realm.player.money(colony.ground.player.money());
+            toMap(map.file);
+            note = p.name() + (p.owner == null ? " is deserted." : " belongs to " + p.owner.name + " now.");
+        }
+        if (!map.on) {
+            colony.pass(days);
+        }
     }
 
+    /** 0 at night, 1 by day. */
     float sun() {
         return MathUtils.clamp(MathUtils.sin((time - .25f) * MathUtils.PI2) * 2.2f + .25f, 0, 1);
     }
@@ -1501,7 +1661,7 @@ public class ColonyTest extends ApplicationAdapter {
                 (rt.totalMemory() - rt.freeMemory()) >> 20, (int) (time * 24), (int) (time * 1440) % 60), 12, hud.viewportHeight - 12);
             font.draw(batch, colony.name, 12, hud.viewportHeight - 32);
             font.draw(batch, note, 12, hud.viewportHeight - 52);
-            font.draw(batch, "P: choose a planet    Drag: move    Wheel: zoom    T: stop/start time    N: +2 hours    F: fast    R: rain    E: effects on/off", 12, 44);
+            font.draw(batch, "M: star map    P: choose a planet    Drag: move    Wheel: zoom    T: stop/start time    N: +2 hours    F: fast    R: rain    E: effects on/off", 12, 44);
             font.draw(batch, battle.help() + (colony.war.fighting() ? "" : panels.help()), 12, 24);
             if (choosing) {
                 list();
@@ -1528,7 +1688,7 @@ public class ColonyTest extends ApplicationAdapter {
         batch.draw(white, 0, 60, hud.viewportWidth, hud.viewportHeight - 60);
         batch.setColor(Color.WHITE);
         String when = saves.isEmpty() ? "" : String.format("Saved game %d of %d, %tF %<tR    Left/Right: older/newer    ", save + 1, saves.size(), saves.get(save).lastModified());
-        font.draw(batch, when + "Click: open    P or Esc: close    " + note, 12, hud.viewportHeight - 72);
+        font.draw(batch, when + "Click: open    M: star map of this game    P or Esc: close    " + note, 12, hud.viewportHeight - 72);
         for (int i = 0; i <= planets.size(); i++) {
             String line = "Showcase city";
             if (i > 0) {
@@ -1554,10 +1714,26 @@ public class ColonyTest extends ApplicationAdapter {
             next = i == 0 ? null : planets.get(i - 1);
             loading = 2;
             choosing = false;
+            if (i > 0 && living()) { // the other picture runs open planets without the galaxy around them
+                leave();
+                try {
+                    map.load(saves.get(save));
+                    arrival = map.realm.world.planets.get(next.get("id"));
+                    next = null;
+                    planets = List.of();
+                } catch (Exception ex) {
+                    loading = 0;
+                    note = "This saved game can't be read: " + ex.getMessage();
+                }
+            }
         }
     }
 
     // ---- mouse and keys ----
+
+    static boolean shift() {
+        return Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT);
+    }
 
     class Controls extends InputAdapter {
         int lastX, lastY;
@@ -1567,6 +1743,13 @@ public class ColonyTest extends ApplicationAdapter {
 
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
+            if (map.on) {
+                if (press && moved < 6) {
+                    map.click(map.cam.unproject(new Vector3(x, y, 0)), button, shift());
+                }
+                press = false;
+                return true;
+            }
             if (press && moved < 6) {
                 Vector3 w = cam.unproject(new Vector3(x, y, 0));
                 if (button == Input.Buttons.RIGHT && panels.hand == null && !battle.picked().isEmpty()) {
@@ -1591,7 +1774,7 @@ public class ColonyTest extends ApplicationAdapter {
                 return true;
             }
             press = !panels.click(x, y);
-            if (press) {
+            if (press && !map.on) {
                 battle.choice = null;
             }
             return true;
@@ -1600,7 +1783,8 @@ public class ColonyTest extends ApplicationAdapter {
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
             moved += Math.abs(lastX - x) + Math.abs(lastY - y);
-            cam.position.add((lastX - x) * cam.zoom, (lastY - y) * cam.zoom, 0);
+            OrthographicCamera c = map.on ? map.cam : cam;
+            c.position.add((lastX - x) * c.zoom, (lastY - y) * c.zoom, 0);
             lastX = x;
             lastY = y;
             return true;
@@ -1608,6 +1792,10 @@ public class ColonyTest extends ApplicationAdapter {
 
         @Override
         public boolean scrolled(float dx, float dy) {
+            if (map.on) {
+                map.zoom(dy, Gdx.input.getX(), Gdx.input.getY());
+                return true;
+            }
             zoomTarget = MathUtils.clamp(zoomTarget * (1 + dy * .1f), .2f, 2);
             return true;
         }
@@ -1616,6 +1804,13 @@ public class ColonyTest extends ApplicationAdapter {
         public boolean keyDown(int key) {
             if (key == Input.Keys.P || key == Input.Keys.ESCAPE && choosing) {
                 choosing = !choosing;
+                if (choosing) {
+                    readSave(save); // the planets as they are now
+                } else if (living()) {
+                    planets = List.of();
+                }
+            } else if (key == Input.Keys.M && !saves.isEmpty() && (choosing || !map.on)) {
+                toMap(choosing || map.file == null ? saves.get(save) : map.file);
             } else if (choosing && (key == Input.Keys.LEFT || key == Input.Keys.RIGHT)) {
                 readSave(save + (key == Input.Keys.LEFT ? 1 : -1));
             } else if (key == Input.Keys.T) {
@@ -1624,6 +1819,8 @@ public class ColonyTest extends ApplicationAdapter {
                 pass(2 / 24f);
             } else if (key == Input.Keys.F) {
                 panels.speed = panels.speed == 1 ? 6 : 1;
+            } else if (map.on) {
+                return choosing || map.key(key);
             } else if (!choosing && (battle.key(key) || colony.rules != null && !colony.war.fighting() && panels.key(key))) {
                 return true;
             } else if (key == Input.Keys.R) {
@@ -1777,6 +1974,179 @@ public class ColonyTest extends ApplicationAdapter {
         last = now;
         if (f == 239 || f == each - 1) {
             speed(f == 239 ? "  evening" : "  evening, far away");
+        }
+    }
+
+    static void check(boolean ok, String what) {
+        if (!ok) {
+            throw new IllegalStateException(what);
+        }
+    }
+
+    Vector3 onMap(double x, double y) {
+        map.cam.zoom = map.zoomTarget;
+        map.cam.update();
+        Vector3 p = map.cam.project(new Vector3((float) x, (float) y, 0));
+        return new Vector3(p.x, Gdx.graphics.getHeight() - p.y, 0);
+    }
+
+    void mapPicture(String name) {
+        map.cam.zoom = map.zoomTarget;
+        for (int i = 0; i < 2; i++) {
+            noise.bind(3);
+            Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
+            map.draw(0);
+            map.text();
+        }
+        picture("map_" + name);
+    }
+
+    int before;
+
+    /** The star map of the newest saved game with clicks, a visit to a planet, pictures, speed and memory: run --args="shots map". */
+    void mapTour() {
+        int f = frame++;
+        Controls mouse = new Controls();
+        hu.openig.model.Player me = map.realm.player;
+        long now = System.nanoTime();
+        if (f > 60 && f < 400 || f > 460 && f < 700 || f > 1040 && f < 1300) {
+            frameMs.add((now - last) / 1e6f);
+        }
+        last = now;
+        if (f == 1) {
+            timeRuns = false;
+            System.out.printf("map: %d planets known, %d fleets seen%n", me.planets.size(), map.realm.world.fleets.values().stream().filter(map::seen).count());
+            map.zoomTarget = .85f;
+            map.cam.position.set(504, 331, 0);
+            mapPicture("all");
+            mouse.keyDown(Input.Keys.P);
+            check(choosing && !planets.isEmpty(), "no list of planets");
+            mapPicture("list");
+            mouse.keyDown(Input.Keys.P);
+            map.zoomTarget = .22f;
+            Planet p = me.ownPlanets().get(0);
+            map.cam.position.set(p.x, p.y, 0);
+            mapPicture("home");
+            click(mouse, onMap(p.x, p.y));
+            check(map.planet == p, "a click on " + p.name() + " chooses " + map.planet);
+            map.zoomTarget = .045f;
+            mapPicture("planet");
+            // the farthest own planet, with the first fleet
+            check(!me.ownFleets().isEmpty(), "no fleet");
+            map.zoomTarget = .16f;
+            mouse.keyDown(Input.Keys.ESCAPE);
+            mouse.keyDown(Input.Keys.TAB);
+            hu.openig.model.Fleet g = map.fleet;
+            check(g != null, "Tab chooses no fleet");
+            mouse.keyDown(Input.Keys.ESCAPE);
+            click(mouse, onMap(g.x, g.y));
+            if (map.fleet == null) { // it is over a planet: the second click takes the other one
+                click(mouse, onMap(g.x, g.y));
+            }
+            check(map.fleet == g, "clicks choose no fleet");
+            Planet to = me.ownPlanets().stream().max(java.util.Comparator.comparingDouble(q -> Math.hypot(q.x - g.x, q.y - g.y))).get();
+            click(mouse, onMap(to.x, to.y), Input.Buttons.RIGHT);
+            check(g.targetPlanet() == to, "the fleet is not sent to " + to.name());
+            timeRuns = true;
+            panels.speed = 6;
+            map.zoomTarget = .2f;
+            System.out.printf("clicks OK: %s flies from %.0f,%.0f to %s%n", g.name(), g.x, g.y, to.name());
+        } else if (f == 59) {
+            mapPicture("fleet");
+        } else if (f == 400) {
+            speed("map, near");
+            map.zoomTarget = .8f;
+        } else if (f == 700) {
+            speed("map, far");
+            timeRuns = false;
+            hu.openig.model.Fleet g = map.fleet;
+            Planet to = g.targetPlanet();
+            for (int i = 0; i < 20 * 24 && g.targetPlanet() != null; i++) {
+                mouse.keyDown(Input.Keys.N);
+            }
+            check(to == null || Math.hypot(g.x - to.x, g.y - to.y) < 1, "the fleet does not arrive");
+            memory();
+            // not allowed: out of the limits, and an attack on an own planet
+            Planet p = me.ownPlanets().get(0);
+            map.cam.position.set(p.x, p.y, 0);
+            map.zoomTarget = .2f;
+            mouse.keyDown(Input.Keys.A);
+            click(mouse, onMap(p.x, p.y));
+            check(note.contains("your own planet") && g.targetPlanet() == null, "a fleet attacks its own planet");
+            if (me.explorationOuterLimit != null) {
+                map.cam.position.set(me.explorationOuterLimit.x, me.explorationOuterLimit.y, 0);
+                click(mouse, onMap(me.explorationOuterLimit.x - 20, me.explorationOuterLimit.y - 20), Input.Buttons.RIGHT);
+                check(note.contains("may not leave") && g.waypoints.isEmpty(), "a fleet leaves the marked part");
+            }
+            mouse.keyDown(Input.Keys.ESCAPE);
+            map.cam.position.set(p.x, p.y, 0);
+            click(mouse, onMap(p.x, p.y));
+            click(mouse, onMap(p.x, p.y));
+            check(arrival == p, "a double click does not open " + p.name());
+        } else if (f == 720) {
+            Planet p = visited;
+            check(p != null && !map.on && colony.rules != null, "no planet is open");
+            colony.rules.player.money(1000000);
+            before = p.surface.buildings.size();
+            hu.openig.model.BuildingType t = colony.model.get("Bank");
+            t = colony.rules.refusal(t) == null ? t : colony.model.get("NuclearPlant");
+            Tile n = t.tileset.get(colony.ground.planet.race).normal;
+            java.awt.Point at = colony.surface.placement.findLocation(n.width + 2, n.height + 2);
+            check(at != null, "no room on " + p.name());
+            String no = colony.build(t, Location.of(at.x + 1, at.y - 1));
+            check(no == null, t.id + ": " + no);
+            memory();
+            long day = map.realm.world.time.getTimeInMillis();
+            mouse.keyDown(Input.Keys.N);
+            check(map.realm.world.time.getTimeInMillis() - day == 2 * 3600 * 1000, "the galaxy stands still during a visit");
+            long money = colony.rules.player.money();
+            check(money == 1000000 - t.cost, "wrong price");
+            mouse.keyDown(Input.Keys.M);
+            check(map.on && visited == null && p.surface.buildings.size() == before + 1 && me.money() == money, "the visit is lost: " + p.surface.buildings.size() + " buildings, " + me.money() + " cr");
+            map.planet = p;
+            mouse.keyDown(Input.Keys.ENTER);
+        } else if (f == 740) {
+            check(visited != null && colony.houses.size() == before + 1, "the new building is gone: " + colony.houses.size());
+            System.out.printf("visit OK: a new building on %s is still there after a look at the star map%n", colony.name);
+            timeRuns = true;
+        } else if (f == 850) {
+            fight(0);
+        } else if (f == 1000) {
+            memory();
+            Planet p = visited;
+            mouse.keyDown(Input.Keys.M);
+            check(!map.on && note.contains("battle"), "away from a battle");
+            boolean mute = battle.mute;
+            mouse.keyDown(Input.Keys.L);
+            check(battle.mute != mute, "L does not switch the sound");
+            mouse.keyDown(Input.Keys.L);
+            forward(1800, () -> !colony.war.fighting());
+            check(!colony.war.fighting(), "the battle does not end");
+            String winner = colony.ground.planet.owner.id;
+            int left = colony.surface.buildings.size();
+            boolean lost = !winner.equals(me.id);
+            mouse.keyDown(Input.Keys.M);
+            check(map.on && p.owner.id.equals(winner) && p.surface.buildings.size() == left && me.ownPlanets().contains(p) != lost, "the battle is not on the map: " + p.owner.id + ", " + winner);
+            System.out.printf("battle OK: %s belongs to %s now, on the map too, %d of %d buildings left%n", p.name(), winner, left, before + 1);
+        } else if (f == 1300) {
+            speed("map, after a visit");
+            // a planet falls while it is visited
+            Planet p = me.ownPlanets().get(0);
+            openVisited(p);
+            colony.ground.player.money(777);
+            p.takeover(map.realm.world.players.get("Garthog"));
+            mouse.keyDown(Input.Keys.N);
+            check(map.on && visited == null && me.money() >= 777 && p.owner.id.equals("Garthog") && note.contains("belongs to"), "a lost planet comes back: " + note);
+            mapPicture("lost");
+            if (saves.size() > 1) {
+                mouse.keyDown(Input.Keys.P);
+                mouse.keyDown(Input.Keys.LEFT);
+                mouse.keyDown(Input.Keys.M);
+                check(map.on && map.file.equals(saves.get(1)) && map.realm.player != me, "an older saved game does not open: " + note);
+                System.out.println("OK: a planet that falls during a visit is lost, and an older saved game opens");
+            }
+            footprint();
+            Gdx.app.exit();
         }
     }
 

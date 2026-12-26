@@ -66,7 +66,7 @@ class Battle implements GroundWar.Show {
     private float trail;
 
     private FrameBuffer atlas;
-    private final Map<String, TextureRegion> sheets = new HashMap<>();
+    final Map<String, TextureRegion> sheets = new HashMap<>();
     private final Map<String, TextureRegion[]> turns = new HashMap<>();
 
     Battle(ColonyTest view) {
@@ -89,6 +89,14 @@ class Battle implements GroundWar.Show {
 
     // ---- pictures ----
 
+    /** The texture of the vehicles; the star map borrows it, because then no vehicle is seen. Whoever does must clear sheets. */
+    FrameBuffer atlas() {
+        if (atlas == null) {
+            atlas = ColonyTest.atlas(WIDTH, HEIGHT);
+        }
+        return atlas;
+    }
+
     /** Puts the vehicles and guns that are here now into their own texture, made when it is needed for the first time. */
     void load() {
         Map<String, File> files = new HashMap<>();
@@ -106,14 +114,11 @@ class Battle implements GroundWar.Show {
         if (sheets.keySet().containsAll(files.keySet())) {
             return;
         }
-        if (atlas == null) {
-            atlas = ColonyTest.atlas(WIDTH, HEIGHT);
-        }
         sheets.clear();
         turns.clear();
         Map<String, int[]> places = new HashMap<>();
         ColonyTest.arrange(files, places, WIDTH, HEIGHT);
-        view.paint(atlas, files, places, sheets);
+        view.paint(atlas(), files, places, sheets);
         sheets.forEach((name, r) -> {
             TextureRegion[] all = new TextureRegion[16];
             float w = (r.getU2() - r.getU()) / 8;
@@ -498,7 +503,7 @@ class Battle implements GroundWar.Show {
     /** What can be done now, for the lowest line of the window. */
     String help() {
         if (war().fighting()) {
-            return String.format("%d : %d    Click: select, Shift: more    A: all    Right click: drive or attack, Shift: fight on the way    S: stop    X: mine, blow up    %sK: computer leads%s    M: sound",
+            return String.format("%d : %d    Click: select, Shift: more    A: all    Right click: drive or attack, Shift: fight on the way    S: stop    X: mine, blow up    %sK: computer leads%s    L: sound",
                 war().alive(true), war().alive(false), war().attacking() ? "Q: leave    " : "", war().auto ? " (on)" : "");
         }
         return "G: battle    ";
@@ -506,7 +511,7 @@ class Battle implements GroundWar.Show {
 
     boolean key(int key) {
         GroundWar war = war();
-        if (key == Input.Keys.M) {
+        if (key == Input.Keys.L) {
             mute = !mute;
             view.note = mute ? "Sound off" : "Sound on";
         } else if (key == Input.Keys.G || key == Input.Keys.B && view.colony.showcase()) {

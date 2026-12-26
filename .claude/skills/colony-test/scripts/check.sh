@@ -1,10 +1,10 @@
 #!/bin/sh
 # Rules, clicks, pictures, speed and memory of the colony test: the showcase city, then 7 planets of the newest
-# saved game, then 4 battles on its planets. About two minutes. The runs come one after the other, because they measure speed.
-# "check.sh rules", "check.sh city", "check.sh planets" or "check.sh battles" does one of them only.
+# saved game, then 4 battles on its planets, then the star map. About two minutes. The runs come one after the other, because they measure speed.
+# "check.sh rules", "check.sh city", "check.sh planets", "check.sh battles" or "check.sh map" does one of them only.
 # Results in colony-test/shots/: sheet0.jpg (day), sheet1.jpg (night, rain, close), close.jpg (100 % cut-outs),
 # battle.jpg, planets0.jpg and planets1.jpg (day and night), planet_list.png, building.jpg (build_1.png to build_6.png),
-# war.jpg (battles on planets, war_*.png)
+# war.jpg (battles on planets, war_*.png), map.jpg (star map, map_*.png)
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../../../../colony-test" || exit 1
 open=$(sh "$here/window.sh" list)
@@ -14,7 +14,7 @@ case "$1" in ''|rules) sh ../open-ig/gradlew -p . selfCheck -q || exit 1 ;; esac
 part() { [ -z "$1" ] || [ "$1" = "$2" ]; }
 caffeinate -u -t 3 # a sleeping screen means no window at all
 run() {
-  caffeinate -d sh ../open-ig/gradlew -p . run -q --args="$1" 2>&1 | grep -E "rror|Exception|at |opened|atlas|put down|room|pixels|frames|clicks|longest|sounds|yours|left|beaten|Java memory|phys_foot" | head -60
+  caffeinate -d sh ../open-ig/gradlew -p . run -q --args="$1" 2>&1 | grep -E "rror|Exception|at |opened|atlas|put down|room|pixels|frames|clicks|longest|sounds|OK|map[,:]|yours|left|beaten|Java memory|phys_foot" | head -60
 }
 # old pictures go first, else a failed start leaves some that look like new ones
 if part "$1" city; then
@@ -32,6 +32,11 @@ if part "$1" battles; then
   rm -f shots/war_*.png
   run "shots battles"
   [ -f shots/war_4_c.png ] || { echo "FAILED: battles on planets"; exit 1; }
+fi
+if part "$1" map; then
+  rm -f shots/map_*.png
+  run "shots map"
+  [ -f shots/map_lost.png ] || { echo "FAILED: star map"; exit 1; }
 fi
 uv run --offline --with opencv-python-headless python3 -c "
 import cv2,glob,numpy as np
@@ -51,4 +56,7 @@ if '$1' in ('','planets'):
     save('building',[b[i:i+2] for i in (0,2,4)])
 if '$1' in ('','battles'):
     w=[small(cv2.imread(f'shots/war_{i}.png')) for i in ('1_a','2_a','3_b','4_b','1_guns','2_guns')]
-    save('war',[w[i:i+2] for i in (0,2,4)])"
+    save('war',[w[i:i+2] for i in (0,2,4)])
+if '$1' in ('','map'):
+    m=[small(cv2.imread(f'shots/map_{i}.png')) for i in ('all','home','planet','fleet','list','lost')]
+    save('map',[m[i:i+2] for i in (0,2,4)])"

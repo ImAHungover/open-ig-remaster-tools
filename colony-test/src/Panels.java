@@ -92,7 +92,7 @@ class Panels {
         String no = view.colony.build(hand, Colony.around(hand, rules().planet.race, ColonyTest.cell(w)));
         if (no != null) {
             view.note = hand.name + ": " + no;
-        } else if (!Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) && !Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT) || rules().refusal(hand) != null) {
+        } else if (!ColonyTest.shift() || rules().refusal(hand) != null) {
             hand = null;
         }
         steps = -1;

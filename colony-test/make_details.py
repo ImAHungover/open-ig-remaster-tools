@@ -1,6 +1,6 @@
 """Makes the sharper pictures of the colony test in colony-test/details (4 picture dots per 1996 dot).
 
-Buildings and roads of all peoples, big pieces of landscape of all planets, vehicles, guns and ships are enlarged with
+Buildings and roads of all peoples, big pieces of landscape of all planets, vehicles, guns, ships and the planets of the star map are enlarged with
 Real-ESRGAN on this Mac; human roads, cars, street lamps and smoke are drawn here. It makes only what is missing,
 so it can be stopped and started again. After changes in assets-hd delete the old pictures in details/ first.
 
@@ -56,6 +56,10 @@ def sources():
         a = cv2.imread(str(HD / "inventions/spaceships" / (sheet + ".png")), -1)
         n = a.shape[0]
         result["ship_%s%s" % (Path(sheet).name, column)] = a[:, int(column) * n:(int(column) + 1) * n]
+    stars = (HERE / "src/StarMap.java").read_text()
+    for sheet in sorted(set(re.findall(r'"((?:cruisers|battleships)/\w+_rotate)"', stars))):
+        a = cv2.imread(str(HD / "inventions/spaceships" / (sheet + ".png")), -1)
+        result["ship_" + Path(sheet).name] = a[:, :a.shape[0]]  # the one that looks to the right
     result["unit_mine"] = cv2.imread(str(HD / "groundwar/mine.png"), -1)
     rocket = cv2.imread(str(HD / "inventions/weapons/vehicles/rocket_matrix.png"), -1)
     result["unit_rocket_matrix"] = turns(rocket[:rocket.shape[0] // 3], 60, 60)
@@ -201,6 +205,55 @@ def road(name):
     cv2.imwrite(str(OUT / ("human_" + name + "_lights.png")), np.dstack([glow, glow.max(axis=2)]).round().astype(np.uint8))
 
 
+# ---- star map ----
+
+# radius and middle of the turning surface: the old pictures are no true spheres, with these values all 64 agree best
+GLOBES = {"earth": (28.5, 34.45), "desert": (28.9, 33.18), "rocky": (29., 32.12), "cratered": (29.3, 32.5), "ice": (27.6, 35.5),
+          "liquid": (27.5, 35.13), "alien": (28.5, 34.45)}
+
+
+def globe(name):
+    """A map of the whole planet from the 64 pictures of its turn; the shader makes a round one of it again."""
+    strip = cv2.imread(str(HD / ("starmap/planets/planet_%s_30x30.png" % name)))
+    n = strip.shape[0]
+    frames = np.stack([strip[:, k * n:(k + 1) * n] for k in range(64)]).astype(np.float32)
+    # the light that is painted into the pictures is what stays the same in the whole turn
+    light = cv2.GaussianBlur(frames.mean(axis=(0, 3)), (0, 0), 2)
+    frames = np.clip(.82 * frames / np.maximum(light / light.max(), .2)[None, ..., None], 0, 255)
+    w, h = 384, 192
+    r, middle = GLOBES[name]
+    lon, lat = np.meshgrid((np.arange(w) + .5) / w * 2 * np.pi, np.pi / 2 - (np.arange(h) + .5) / h * np.pi)
+    total, weight = np.zeros((h, w, 3), np.float32), np.zeros((h, w, 1), np.float32)
+    for k in range(64):
+        a = (lon - k * 2 * np.pi / 64 + np.pi) % (2 * np.pi) - np.pi
+        x, y = np.cos(lat) * np.sin(a), np.sin(lat)
+        f = cv2.remap(frames[k], (middle + r * x).astype(np.float32), (n / 2 - .5 - r * y).astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        m = (np.exp(-((a - .15) / .13) ** 2) * (np.abs(a) < 1) + 1e-6).astype(np.float32)[..., None]  # only from the bright middle
+        total += f * m
+        weight += m
+    mean = total / weight
+    a = np.hstack([mean[:, -32:], mean, mean[:, :32]])  # so that both ends fit together after enlarging
+    return np.dstack([np.clip(a, 0, 255), np.full(a.shape[:2], 255.)]).round().astype(np.uint8)
+
+
+def starmap():
+    if not (OUT / "space.png").exists():  # half as big: it is only fog, the shader makes the stars
+        a = cv2.imread(str(HD / "starmap/background.png"))
+        a = cv2.resize(cv2.medianBlur(a, 5), None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+        cv2.imwrite(str(OUT / "space.png"), a)
+    names = [n for n in GLOBES if not (OUT / ("globe_%s.png" % n)).exists()]
+    if names:
+        enlarge({"globe_" + n: globe(n) for n in names})
+        for n in names:
+            f = str(OUT / ("globe_%s.png" % n))
+            a = cv2.imread(f)[:, 64:-64]
+            top = a[2:3].mean(axis=1, keepdims=True), a[-3:-2].mean(axis=1, keepdims=True)
+            for k in range(24):  # one colour at each pole
+                a[k] = a[k] * (k / 24) + top[0] * (1 - k / 24)
+                a[-1 - k] = a[-1 - k] * (k / 24) + top[1] * (1 - k / 24)
+            cv2.imwrite(f, a)
+
+
 # ---- cars and lamps ----
 
 def project(p):
@@ -309,6 +362,7 @@ if __name__ == "__main__":
         lamp()
         smoke()
     lights()
+    starmap()
     pictures = sources()
     names = sorted(pictures)
     for i in range(0, len(names), 40):  # in parts, so that a stop loses little

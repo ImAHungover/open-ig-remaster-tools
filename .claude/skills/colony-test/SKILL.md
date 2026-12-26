@@ -18,10 +18,12 @@ rules become a modern 2.5D game? It draws one colony with real light, shadows, w
 
 | File | Holds |
 |---|---|
-| `src/Colony.java` | The colony: map, 14 buildings, roads, tanks, path search with the old rules. Also `selfCheck`. |
+| `src/Colony.java` | The colony: map, 14 buildings, roads, tanks, path search and fighting with the old rules. No randomness. Also `selfCheck`, which plays two whole battles. |
 | `src/ColonyTest.java` | Drawing, camera, keys, traffic, weather, the picture run |
+| `src/Effects.java` | What a battle leaves behind: explosions, smoke, sparks, fires, their light, burnt ground, damage of buildings |
 | `src/hu/openig/model/PlainTile.java` | Lets the old rules use tiles without loading AWT pictures |
 | `shaders/lit.frag` | Nearly all light: sun and building shadows, lamps, wet reflections, ground, asphalt, water, mist |
+| `shaders/fire.frag` | Fireballs, flames and shock waves, made of noise, so they need no pictures |
 | `shaders/glow.frag`, `bright`, `blur`, `final` | Lit windows, bloom, rain, film colours |
 | `shaders/noise.glsl` | Put in front of every shader; `noise()` reads a texture on unit 3 |
 | `make_details.py` | Makes `details/`: Real-ESRGAN for buildings, landscape, tanks, ships; drawn roads, cars, lamps, smoke |
@@ -45,7 +47,8 @@ Run `make_details.py` on a fresh checkout, after `assets-hd/` changes and after 
 If the jar is missing: `sh open-ig/gradlew -p open-ig jar`.
 
 Keys: drag to move, wheel to zoom, left click selects a tank, right click sends it, T time of day,
-N night, R rain, E effects on or off.
+N +2 hours, R rain, E effects on or off.
+Battle: B starts it (again), A gives orders to all tanks or one, right click on an enemy attacks it.
 
 ## Windows belong to whoever opened them
 
@@ -59,7 +62,7 @@ say that the speeds are too low because of it, or ask the user to close it.
 
 1. Look at `shots/close.jpg` before planning. Faults hide in the zoomed-out sheets.
 2. Change one thing at a time in the shader or in `make_details.py`.
-3. Run `check.sh`, then look at `close.jpg`, `sheet0.jpg` and `sheet1.jpg` with your own eyes.
+3. Run `check.sh`, then look at `close.jpg`, `battle.jpg`, `sheet0.jpg` and `sheet1.jpg` with your own eyes.
    A shader that compiles can still look wrong.
 4. Compare with the numbers below. A drop needs a reason.
 5. For the user: a before/after picture from the same places, the measured numbers, and what you
@@ -69,12 +72,13 @@ Last measured on an M4 Pro at 2560x1440 (26 December 2026):
 
 | | Frames per second | Slowest 1 % |
 |---|---|---|
-| Evening | 120 | 11.8 ms |
-| Night with rain | 155 | 8.4 ms |
-| Effects off | 598 | 5.0 ms |
+| Evening | 104 | 12.2 ms |
+| Night with rain | 135 | 10.9 ms |
+| Effects off | 575 | 5.2 ms |
+| Battle, evening | 99 | 13.2 ms |
 
-Memory: 950 MB in normal use, 1016 MB for a moment at the start, 1050 MB in the picture run.
-**It is at its limit**, so new pictures need room made for them first.
+Memory in the picture run: 827 to 930 MB, 964 to 980 MB at the highest moment.
+**It is near its limit**, so new pictures need room made for them first.
 
 ## Geometry
 
@@ -94,6 +98,9 @@ do this already.
   that order they don't fit even in 8192 x 4096.
 - Each unused row of the atlas counts about three times, because the driver keeps its own copies.
   To change the height, try values upwards until it starts.
+- The driver keeps extra copies only of uploaded textures. `drawn()` uploads in strips and draws them into
+  the atlas, which saved 81 MB without loss. DXT5 saved more but left dots and a green tint; BC7 does not
+  exist in this Mac's OpenGL 2.1.
 - `PixmapPacker.dispose()` leaves the pages of a finished atlas in memory. Dispose their pixmaps after upload.
 - A bigger city needs another way to load pictures, for example compressed textures or several
   atlases. Say that before promising more building types.
@@ -107,10 +114,22 @@ do this already.
 - Sharpening cleans edges but invents no detail. Old pictures such as the power plant stay rough;
   tell the user, don't promise more.
 - Lightning is one soft flash every 11 seconds. Never make it flicker: that can cause seizures.
+- Explosions come slowly one after the other and stay below white, for the same reason.
+- Flames need a ragged lower edge. A straight one looks like a cut-out triangle, and several in a row like a bar.
+- Smoke of a building belongs in the drawing order right before whatever hides the building (`after`).
 - Trees on one cell stand up, so they are blocks in the drawing order, not flat ground. Skip those
   on cells where a building stands.
 
+**Rules**
+- The old path search looks at the whole map (up to 25 ms) when the goal can't be reached. `free()` gives it
+  the nearest free cell instead; the longest step in a battle is then 0.6 ms.
+- The fusion plant has 900 points instead of the old 2400, or one tank shoots at it for six minutes.
+- Six defenders against five attackers: left alone the colony wins, running away loses. After changes to
+  tanks or map, read the two battle lines of `selfCheck` again; one tank more or less turns the result.
+
 **Machine**
+- `realesrgan` or another program on the graphics chip halves the speeds. Look with `pgrep -fl realesrgan`,
+  don't stop it if another session started it, and measure again later.
 - macOS needs `-XstartOnFirstThread` and `java.awt.headless=true`; both are in `build.gradle`.
 - OpenGL 2.1, so GLSL 120: no integer textures, loops only with constant length (`HOUSES`, `LAMPS`).
 - The `Unsafe` and "Unsupported JNI version" lines are LWJGL 3.3.3 complaining about Java 25. Harmless so far.
@@ -119,5 +138,5 @@ do this already.
 
 ## Not decided
 
-Ideas only, start none without a yes: a small battle (firing, explosions, burning buildings), one tank
-as a real 3D model, the same test in jMonkeyEngine for comparison.
+Ideas only, start none without a yes: one tank as a real 3D model, sounds, more kinds of units,
+the same test in jMonkeyEngine for comparison.

@@ -14,6 +14,7 @@ uniform vec4 u_lamp[LAMPS];
 uniform vec3 u_lampColor[LAMPS];
 uniform vec4 u_rect[HOUSES], u_uv[HOUSES], u_uvLight[HOUSES], u_base[HOUSES];
 uniform vec2 u_right[HOUSES];
+uniform float u_hurt[HOUSES]; // damage: 1 = lost, 1 to 2 = falling down
 
 float lum(vec2 uv) {
     return dot(texture2D(u_texture, uv).rgb, vec3(.3, .6, .1));
@@ -29,6 +30,17 @@ float front(int i, float x) {
     return x < b.z ? mix(b.y, b.w, (x - b.x) / (b.z - b.x)) : mix(b.w, u_right[i].y, (x - b.z) / (u_right[i].x - b.z));
 }
 
+/** How high the walls of a lost building still stand at this x. */
+float stump(int i, float x) {
+    float torn = 1. + 46. * pow(noise(vec2(x / 17., float(i) * 3.)), 3.) + 6. * noise(vec2(x / 2.9, 7.));
+    return mix(u_rect[i].w, torn, smoothstep(0., 1., u_hurt[i] - 1.));
+}
+
+/** Broken stones in the light of the sun. */
+float stones(vec2 p) {
+    return noise(p / vec2(7., 4.4)) * .5 + noise(p / vec2(2.9, 1.9)) * .33 + noise(p / vec2(1.2, .8)) * .17;
+}
+
 /** How much sun reaches the point at height z above the ground point g. */
 float sunlight(vec2 g, float z, float self) {
     float s = 1.;
@@ -42,6 +54,9 @@ float sunlight(vec2 g, float z, float self) {
             continue;
         }
         vec2 p = g - u_sun * t;
+        if (u_hurt[i] > 1. && z + t > stump(i, p.x)) {
+            continue;
+        }
         vec2 q = (vec2(p.x, p.y - z - t) - u_rect[i].xy) / u_rect[i].zw;
         vec2 soft = (.6 + t * .05) / u_rect[i].zw;
         if (q.x < -soft.x || q.y < -soft.y || q.x > 1. + soft.x || q.y > 1. + soft.y) {
@@ -71,7 +86,7 @@ vec4 mirror(vec2 p, vec3 day) {
         float y = front(i, p.x);
         float d = p.y - y;
         vec2 q = (vec2(p.x, y - d) - u_rect[i].xy) / u_rect[i].zw;
-        if (d > 0. && d < best && q.y > 0.) {
+        if (d > 0. && d < best && q.y > 0. && !(u_hurt[i] > 1. && d > stump(i, p.x))) {
             best = d;
             vec4 c = texture2DLod(u_atlas, u_uv[i].xy + q * u_uv[i].zw, 2.);
             vec3 light = vec3(0.);
@@ -81,7 +96,7 @@ vec4 mirror(vec2 p, vec3 day) {
                     light += texture2DLod(u_atlas, u_uvLight[i].xy + vec2(q.x, y2) * u_uvLight[i].zw, 2.).rgb;
                 }
             }
-            r = vec4(c.rgb * day + light * u_night * 1.7, c.a) * exp(-d / 130.);
+            r = vec4(c.rgb * day + light * u_night * 1.7 * max(0., 1. - 1.5 * u_hurt[i]), c.a) * exp(-d / 130.);
         }
     }
     return r;
@@ -147,6 +162,43 @@ void main() {
             c.rgb += foam * vec3(.55, .75, .85);
         }
     }
+    bool rubble = false;
+    vec3 ember = vec3(0.);
+    if (kind > 1.5 && kind < 2.5 && u_hurt[int(self)] > 0.) {
+        int i = int(self);
+        float hurt = min(u_hurt[i], 1.);
+        float soot = smoothstep(.66 - .42 * hurt, .86 - .42 * hurt, fbm(v_pos / 26. + self * 9.));
+        c.rgb *= 1. - .72 * soot * min(1., hurt * 2.) * (u_hurt[i] > 1. ? .7 : 1.);
+        float over = front(i, v_pos.x) - v_pos.y - stump(i, v_pos.x);
+        if (u_hurt[i] > 1. && over > 0.) {
+            // above the torn walls: the heap of stones on the floor of the building, or nothing
+            vec2 a = u_base[i].zw - u_base[i].xy;
+            vec2 b = u_right[i] - u_base[i].zw;
+            float pile = stones(v_pos * .6 + self);
+            float area = a.x * b.y - a.y * b.x;
+            vec2 d = v_pos - u_base[i].xy;
+            vec2 floor_ = vec2(d.x * b.y - d.y * b.x, a.x * d.y - a.y * d.x) / area;
+            d.y += 13. * pile;
+            vec2 top = vec2(d.x * b.y - d.y * b.x, a.x * d.y - a.y * d.x) / area;
+            // the floor itself or a stone that stands on it
+            if (max(abs(floor_.x - .5), abs(floor_.y - .5)) > .485 && max(abs(top.x - .5), abs(top.y - .5)) > .485) {
+                discard;
+            }
+            rubble = true;
+            float h = stones(v_pos + self);
+            float shade = 1. + 3.2 * (h - stones(v_pos + self - normalize(u_sun) * 1.1));
+            c = vec4(mix(vec3(.20, .185, .175), vec3(.62, .58, .54), smoothstep(.35, .7, h)) * clamp(shade, .3, 1.9) * (.55 + .7 * pile), 1.);
+        }
+        if (u_hurt[i] > 1.) {
+            float glow = smoothstep(.62, .80, fbm(v_pos / vec2(19., 12.) + self)) * smoothstep(.45, .8, noise(v_pos / vec2(2.1, 1.4))) * (.6 + .4 * noise(vec2(u_time * .8, v_pos.x / 20.)));
+            float edge = rubble ? 0. : smoothstep(-2.5, 0., over);
+            ember = vec3(1.5, .38, .06) * (rubble ? glow * 1.3 : edge * .28) * (.35 + .65 * u_night);
+        }
+    }
+    if (kind > 3.5) {
+        c.rgb *= v_color.b; // burnt out
+        c *= v_color.a;
+    }
     if (c.a < .004) {
         discard;
     }
@@ -170,7 +222,7 @@ void main() {
     float z = 0.;
     vec2 wall = v_pos; // the same for the front walls
     float up = 0.;
-    if (kind > 1.5 && kind < 2.5) {
+    if (kind > 1.5 && kind < 2.5 && !rubble) {
         int i = int(self);
         float y = u_base[i].y + slope(i) * (v_pos.x - u_base[i].x);
         g.y = max(y, v_pos.y);
@@ -190,7 +242,7 @@ void main() {
     sun *= 1. - (.4 + .45 * u_rain) * cloud;
     sun *= 1. - .75 * u_rain;
 
-    if (kind > 1.5 && kind < 3.5) {
+    if (kind > 1.5 && kind < 3.5 && !rubble) {
         // painted light and dark tell the shape: sides that look to the sun get more of it
         vec2 e = u_texel * 2.4;
         vec2 slopeOf = vec2(lum(v_uv + vec2(e.x, 0.)) - lum(v_uv - vec2(e.x, 0.)), lum(v_uv + vec2(0., e.y)) - lum(v_uv - vec2(0., e.y)));
@@ -213,7 +265,7 @@ void main() {
         shine += u_lampColor[i] * u_lamp[i].w * pow(max(0., 1. - dot(s, s)), 2.);
     }
 
-    light += lamps / (1. + .55 * max(lamps.r, lamps.b)); // several lamps together do not burn out to white
+    light += lamps / (1. + .85 * max(lamps.r, lamps.b)); // several lamps together do not burn out to white
     vec3 col = c.rgb * light;
     if (kind < 1.5) {
         float pool = smoothstep(.47, .6, fbm(v_pos / vec2(34., 19.)));
@@ -228,5 +280,5 @@ void main() {
 
     float mist = u_mist * exp(-max(up, z * .6) / 42.) * smoothstep(.22, .75, fbm(vec2(g.x + u_time * 9., g.y * 2.) / 190.));
     col = mix(col, (u_mistColor + (light - u_skyColor) * .25) * c.a, mist);
-    gl_FragColor = vec4(col, c.a);
+    gl_FragColor = vec4(col + ember, c.a);
 }
